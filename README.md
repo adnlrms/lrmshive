@@ -70,12 +70,12 @@ It also works right away in **demo mode** (no backend): open it, log in as admin
 ### Step 4 — First login
 1. Open the site, fill in the entry form, then press **Admin** (top right).
 2. Username `admin`, the password from Step 1.
-3. **Admin settings › Accounts & system**:
+3. **Admin settings › Accounts & safety**:
    - change the password;
    - paste the **Drive storage folder** link (the folder the admin prepared). Uploads go here.
 4. Build the site: turn on editing (you are in editing mode after logging in) › **Add a tile here** on the Home page for each folder (e.g. GIYA Drive, Resources, E-Library, e-LaRo, LRAPPS) › open each tile › **Add a resource here**.
    Add menu tabs in **Admin › Menu tabs**, events in **Events**, news in **News**, and schools in **Admin › Library map › Bulk input**.
-5. Already ran an earlier version that had sample content? **Admin › Accounts & system › Start fresh** removes all content (type `DELETE`) and keeps your settings, admins and visitor counts.
+5. Already ran an earlier version that had sample content? **Admin › Accounts & safety › Start fresh** removes all content (type `DELETE`) and keeps your settings, admins and visitor counts.
 
 ---
 
@@ -84,20 +84,20 @@ It also works right away in **demo mode** (no backend): open it, log in as admin
 | I want to… | Do this |
 |---|---|
 | Add a menu tab | **Admin › Menu tabs › Add a tab**. A tab can be **a new page** (heading, text, an embedded page or video, and its own tiles — open the tab in editing mode and use **Add a tile here**), **an existing folder**, or **a website** (opens in a new tab). Drag to reorder; untick **Show** to hide a tab (built-in Events, News, Map and About can be hidden or renamed too). Deleting a tab moves its tiles to Home. |
-| Make tiles smaller | **Admin › Tiles & layout › Tile size** — Mini (icon and name only), Small, Compact, Large (recommended) or Extra large. For the rows inside a folder: edit the tile › *How items are shown* › **Compact list**. |
+| Make tiles smaller | **Admin › Tiles & folders › Tile size** — Mini (icon and name only), Small, Compact, Large (recommended) or Extra large. For the rows inside a folder: edit the tile › *How items are shown* › **Compact list**. |
 | Add a resource | Open the tile › **Add a resource here** › paste a Drive link (or upload a file) › Save |
 | Add many files at once | Open the tile › **Import from a Drive folder** › paste folder link › tick files › Import |
-| Add a custom tile | **Add a tile here** (on the page) or **Admin › Tiles & layout** › choose a kind: **Folder**, **Link** (to a website or any page of the site), **Interactive** (a game, quiz or simulation played on the tile), **Video**, **Text note**, **Picture**, or **Widget** (clock, visitor count, search, assistant, meet the team). Set size (normal, wide, full width, tall, big), color (7 presets or your own), icon and background picture. |
-| Arrange tiles | While logged in, **drag the handle** (four squares) on any tile on the page — or in **Admin › Tiles & layout** |
-| Group tiles under headings | **Admin › Tiles & layout › Groups** — add, rename, drag to reorder; pick each tile's group from its list |
-| Sort tiles automatically | **Admin › Tiles & layout › Sort automatically** — A–Z, Z–A, most items, newest, by color, by group |
+| Add a custom tile | **Add a tile here** (on the page) or **Admin › Tiles & folders** › choose a kind: **Folder**, **Link** (to a website or any page of the site), **Interactive** (a game, quiz or simulation played on the tile), **Video**, **Text note**, **Picture**, or **Widget** (clock, visitor count, search, assistant, meet the team). Set size (normal, wide, full width, tall, big), color (7 presets or your own), icon and background picture. |
+| Arrange tiles | While logged in, **drag the handle** (four squares) on any tile on the page — or in **Admin › Tiles & folders** |
+| Group tiles under headings | **Admin › Tiles & folders › Headings** — add, rename, drag to reorder; pick each tile's group from its list |
+| Sort tiles automatically | **Admin › Tiles & folders › Sort in one click** (under More options) — A–Z, Z–A, most items, newest, by color, by group |
 | Arrange resources in a section | Drag them on the page, or **Admin › Resources** › pick the section › drag or sort (A–Z, newest, most opened, by grade). A folder tile can also sort its items automatically (edit the tile › *Sort the resources inside*). |
 | Embed a game, quiz, simulation or website | Add a resource with its link **or the &lt;iframe&gt; embed code** from the site (Wordwall, Genially, Scratch, PhET, Canva, H5P, Google Slides…) › *How teachers see it* › **Show on the page**. Teachers press **Play** and use it right there, with a Full screen button. |
 | Show a video | Paste a YouTube, Vimeo, Facebook, Loom or Google Drive video link, or an .mp4 link — it plays inside the site |
 | Make a storybook flipbook | Add a resource of kind **Book** with the storybook PDF (Drive link or upload). It opens as a page-turning flipbook automatically. Google Slides storybooks work too. |
 | Set the visitor count | **Admin › Visitors › Visitor counter** › type the number to show (e.g. the old Google Site's count) — new visits keep adding to it |
-| See reports | **Admin › Dashboard & reports** — choose a period (this month, last month, school year, custom dates). Shows visits by month, district and school; resources opened and downloaded; most-used subjects and grades; most-used and best-rated resources; teachers' comments; and **searched but not found** words (with a button to add a resource for them). |
-| Export for accomplishment reports | **Dashboard & reports** › **Export to Google Sheets** (one sheet, many tabs, saved in the storage folder) or **Download CSV** (opens in Excel). Each chart also has its own CSV. |
+| See reports | **Admin › Visits & reports** — choose a period (this month, last month, school year, custom dates). Shows visits by month, district and school; resources opened and downloaded; most-used subjects and grades; most-used and best-rated resources; teachers' comments; and **searched but not found** words (with a button to add a resource for them). |
+| Export for accomplishment reports | **Visits & reports** › **Save as Google Sheet** (one sheet, many tabs, saved in the storage folder) or **Download CSV** (opens in Excel). Each chart also has its own CSV. |
 | Read teachers' feedback | Teachers tap **Useful**, **Used in class** or **Needs improvement** under any resource and may add a comment. See the ranking and comments in the dashboard; **All feedback (CSV)** downloads everything. Comments are private to admins. |
 | Add an event | **Events** (top menu) › **Add an event** while logged in, or **Admin › Events**. Set the kind (Training, Writeshop, Deadline, Catch-Up Friday…), dates, time or whole day, weekly repeat (for Catch-Up Fridays), place, details, and **attach the memo** (link or upload). Teachers see a month calendar, the next events and a deadline reminder bar on the **Events** tab, and can **add events to Google Calendar or their phone (.ics)**. |
 | Put schools and districts on the Library Map | **Map** (top menu) › **Add a school** while logged in, or **Admin › Library map**. Paste coordinates (“9.0453, 125.5432”), a Google Maps link, or degrees-minutes-seconds — or tap the small map, or use **My current location** when you are at the school. Choose *No library / School library / Library Hub*, the number of learners and whether learning resources are enough, lacking or severely lacking. |
@@ -114,9 +114,9 @@ It also works right away in **demo mode** (no backend): open it, log in as admin
 | Change the logo | **Admin › Logo & name** › Upload (or paste a Drive link) › choose size, shape (as uploaded / rounded / circle / hexagon) and background › optional second logo (e.g. SDO seal) › Save. The logo also appears in the intro animation, the footer and the browser tab. |
 | Change the name / tagline / office line | **Admin › Logo & name** (the tagline and office line each stay on one line on every screen) |
 | Edit the footer | **Admin › Footer** (contacts, links, note) |
-| Change the welcome form | **Admin › Entry screen** — heading, message, button text, privacy statement, and the CAPITAL-LETTERS setting |
+| Change the welcome form | **Admin › Welcome screen** — heading, message, button text, privacy statement, and the CAPITAL-LETTERS setting |
 | See who visited | **Admin › Visitors** (download CSV) or the *Visitors* tab of the Sheet |
-| Add another admin | **Admin › Accounts & system** (owner only) |
+| Add another admin | **Admin › Accounts & safety** (owner only) |
 
 **Drive sharing:** every file/folder you link must be shared as **"Anyone with the link – Viewer"**, otherwise teachers see a "request access" page.
 
@@ -178,6 +178,21 @@ The welcome form appears only the first time a device opens LRMS-HIVE. After tha
 
 Text size: the **Text size** button offers **Small, Normal, Big and Biggest**; the choice is remembered on that device.
 
+## Links, embeds, games and videos
+- **Websites, embed codes, games and apps open filling the whole window** — like a full-page embed in Google Sites. A slim bar on top has **Back**, **Full screen**, **New tab** and **Details** (description, rating, copy/share/download).
+- **Videos play right on the folder page** (YouTube, Vimeo, Loom, Facebook videos, MP4 links): one tap and it plays. Opened from search, a video fills the window and starts by itself.
+- Sites that refuse to be shown inside another page (Facebook pages, GitHub, plain `http://` sites, Google Docs edit links…) show a big **Open** button instead of a blank box. If a page still looks blank, tap **Not showing? Open it in a new tab** — or run **Test all links** so LRMS-HIVE learns which sites to open in a new tab.
+- Per item you can still choose **Open in a box with details**, **Show on the page**, **Flipbook** or **Open directly in a new tab**. Embeds shown on a page or tab use **Automatic** size (full screen height for sites and games, wide for videos) unless you pick a shape.
+
+## Admin settings at a glance
+Open **Admin settings** (lock button › log in). It opens on **Start here**:
+- **Add something new** — one tap to add a resource, tile, news post, event, school or menu tab.
+- **Get your site ready** — a numbered checklist (password, upload folder, logo, first tile, first resource, schools). **Do it** jumps straight to the right place.
+- **All settings** in four plain groups: *Add & manage content*, *How the site looks*, *Reports*, *Settings & safety*. Each page starts with one sentence saying what it is for.
+- **Find a setting…** (top left) — type a word like *logo*, *password* or *map*.
+- Rarely needed or technical options (AI key, map colours and reach, upload folder, deployment check, Start fresh…) are folded under **More options** at the bottom of each page.
+On phones the Start page is the menu; the **Start** button at the top always brings you back.
+
 ## Smooth motion
 Pages glide in when you open them — deeper pages from the right, going back from the left — and tiles, rows and cards arrive one after another. Buttons and tiles lift on hover and press in slightly when tapped. Dialogs, the viewer, search and admin settings fade and float in, and close quickly. Pictures fade in as they load, the visitor count counts up, and switching light/dark crossfades. Only opacity and movement are animated, so it stays smooth on older phones. Devices set to **reduce motion** (Accessibility settings) get the same site with no animation.
 
@@ -198,7 +213,7 @@ Tested on small phones (320 px, iPhone SE size), regular and large phones, phone
 - Keep the Google Sheet and the Apps Script project **private** (only the LRMS owner account). The website only talks to the `/exec` link.
 
 ## Deployment checklist
-Open **Admin › Accounts & system › Deployment check** — it tests most of these for you.
+Open **Admin › Accounts & safety › Is the site working?** (under More options) — it tests most of these for you.
 1. `API_URL` in `assets/js/config.js` is the `/exec` link (not `/dev`), deployment access is **Anyone**, *Execute as* **Me**.
 2. You ran **setup** after pasting the newest `Code.gs`, `Seed.gs` and `Report.gs` (adds any new columns).
 3. The owner password was changed from the setup password.
@@ -206,7 +221,7 @@ Open **Admin › Accounts & system › Deployment check** — it tests most of t
 5. Every visible resource has a link, and **Check all links** shows nothing red.
 6. AI (optional): key saved, **Test the AI** answers.
 7. The site opens from `https://…github.io/…` and the **Install** button appears (offline files active after one reload).
-8. The website and backend versions match (both 1.8.x). After every website upload, bump `VERSION` in `sw.js`; after every `Code.gs` change, deploy a **New version**.
+8. The website and backend versions match (both 2.0.x). After every website upload, bump `VERSION` in `sw.js`; after every `Code.gs` change, deploy a **New version**.
 9. Try it on a phone at the biggest text size, and once as a teacher who is not logged in.
 
 When a new version is uploaded, teachers who have the site open see **“A new version of LRMS-HIVE is ready — Refresh”** instead of being interrupted.
@@ -215,11 +230,15 @@ When a new version is uploaded, teachers who have the site open see **“A new v
 Upload changed files to GitHub. Then open `sw.js` and change `VERSION` (e.g. `hive-v1.0.1`) so installed apps pick up the new files.
 If you change `Code.gs`, use **Deploy › Manage deployments › Edit (pencil) › Version: New version › Deploy** — the URL stays the same.
 
+**Upgrading to v2.0:** upload the website files (index.html changed too), paste the new `Code.gs`, deploy a **New version**.
+
+**Upgrading to v1.9:** upload the website files, paste the new `Code.gs`, deploy a **New version**.
+
 **Upgrading to v1.8:** upload the website files and paste the new `Code.gs`, then deploy a **New version** (the backend changed only its version number).
 
-**Upgrading to v1.7:** paste the new `Code.gs`, `Seed.gs` and `Report.gs`, deploy a **New version**, and upload all website files (the `assets/sample` folder is no longer needed — delete it from GitHub). To clear the old starter content use **Admin › Accounts & system › Start fresh**.
+**Upgrading to v1.7:** paste the new `Code.gs`, `Seed.gs` and `Report.gs`, deploy a **New version**, and upload all website files (the `assets/sample` folder is no longer needed — delete it from GitHub). To clear the old starter content use **Admin › Accounts & safety › Start fresh**.
 
-**Upgrading to v1.6:** paste the new `Code.gs`, `Seed.gs` and `Report.gs`, run **setup** once (adds the *embedOk*, *linkStatus* and *linkChecked* columns to Resources), deploy a **New version**, upload all website files (including the new `.nojekyll`), then open **Admin › Accounts & system › Deployment check**.
+**Upgrading to v1.6:** paste the new `Code.gs`, `Seed.gs` and `Report.gs`, run **setup** once (adds the *embedOk*, *linkStatus* and *linkChecked* columns to Resources), deploy a **New version**, upload all website files (including the new `.nojekyll`), then open **Admin › Accounts & safety › Deployment check**.
 
 **Upgrading from an earlier version (to v1.5):** paste the new `Code.gs` and `Seed.gs`, add the new `Report.gs` script file, run **setup** once (it only adds new tabs and columns such as *News*, *Events*, *Feedback*, *Activity*, *Schools* and *Districts*, and the visitor counter; your data is kept), then deploy a new version as above. Upload the new website files, including the `assets/vendor` (with `leaflet`) and `assets/sample` folders.
 
@@ -230,7 +249,7 @@ If you change `Code.gs`, use **Deploy › Manage deployments › Edit (pencil) �
 | Admin password lost | In Apps Script run **resetAdminPassword** › read the Execution log. |
 | Preview shows "You need access" | Share the Drive file as *Anyone with the link*. |
 | Edits in the Sheet not showing | Sheet menu **LRMS-HIVE › Refresh website data now**. |
-| Upload fails | Set the storage folder in *Accounts & system*; files must be under 25 MB. |
+| Upload fails | Set the storage folder in *Accounts & safety*; files must be under 25 MB. |
 | "The server address answered with a web page" | `API_URL` is wrong (use the `/exec` link) or the deployment is not *Anyone*. |
 | "The site is very busy" | Too many requests in one minute — it retries by itself; wait a minute. |
 | An embedded system shows a blank box or "refused to connect" | That site blocks embedding: set *How teachers see it* to **Open directly in a new tab**. |

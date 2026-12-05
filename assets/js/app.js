@@ -66,6 +66,13 @@
       if (/sites\.google\.com|script\.google\.com\/macros/.test(url)) return url;
       return "";
     },
+    /** sites known to refuse being shown inside another page — these open in a new tab instead */
+    framesBlocked: function (url) {
+      if (!/^https:\/\//i.test(url)) return true; // plain http pages are blocked inside an https site
+      return /^https:\/\/([a-z0-9-]+\.)*(facebook\.com|fb\.com|messenger\.com|instagram\.com|twitter\.com|x\.com|tiktok\.com|linkedin\.com|github\.com|reddit\.com|amazon\.[a-z.]+|shopee\.[a-z.]+|lazada\.[a-z.]+|accounts\.google\.com|mail\.google\.com|chatgpt\.com|openai\.com|claude\.ai)(\/|$)/i.test(url) && !/facebook\.com\/plugins\//i.test(url) ||
+        /^https:\/\/(www\.)?google\.[a-z.]+\/(search|url|maps\/dir)/i.test(url) ||
+        /^https:\/\/docs\.google\.com\/[^?#]*\/edit/i.test(url) && !Links.isDrive(url);
+    },
     download: function (url) {
       if (!Links.isDrive(url) || Links.isFolder(url)) return "";
       var id = Links.id(url); if (!id) return "";
@@ -428,7 +435,7 @@
   // Works out how a link can play inside the site: an iframe, a <video>/<audio> tag, or nothing.
   var Media = {
     srcFromCode: function (u) { var m = String(u || "").match(/<iframe[^>]+src=["']([^"']+)["']/i); return m ? m[1].replace(/&amp;/g, "&") : String(u || "").trim(); },
-    resolve: function (r, autoplay) {
+    resolve: function (r, autoplay, inWindow) {
       var url = Media.srcFromCode(r.url), type = r.type, m;
       if (!url) return null;
       if (r.embed) return { kind: "iframe", src: r.embed, video: type === "video", game: type === "game" || type === "app" };
@@ -444,7 +451,9 @@
       if (/facebook\.com\/.+\/videos\/|fb\.watch\//.test(url) && !/plugins\/video/.test(url)) return { kind: "iframe", src: "https://www.facebook.com/plugins/video.php?show_text=false&href=" + encodeURIComponent(url), video: true };
       var em = Links.embed(url);
       if (em) return { kind: "iframe", src: em, video: type === "video" };
-      if (["embed", "game", "app", "video", "audio", "form"].indexOf(type) >= 0 || r.display === "inline" || /<iframe/i.test(r.url)) return { kind: "iframe", src: url, game: type === "game" || type === "app" };
+      if (["embed", "game", "app", "video", "audio", "form"].indexOf(type) >= 0 || r.display === "inline" || /<iframe/i.test(r.url)) return { kind: "iframe", src: url, game: type === "game" || type === "app", page: !/<iframe/i.test(r.url) };
+      // like Google Sites: any other web page is shown filling the window, unless it is known to refuse
+      if (inWindow && type !== "image" && type !== "note" && /^https:\/\//i.test(url) && !Links.framesBlocked(url) && !/\.(zip|rar|7z|exe|apk|docx?|xlsx?|pptx?)(\?|#|$)/i.test(url)) return { kind: "iframe", src: url, page: true };
       return null;
     },
     allow: 'allow="autoplay; fullscreen; picture-in-picture; encrypted-media; gamepad; accelerometer; gyroscope; clipboard-write; web-share" allowfullscreen',
@@ -455,16 +464,19 @@
       opts = opts || {};
       var md = Media.resolve(r, opts.autoplay);
       if (!md) return "";
-      var ar = String(r.aspect || (r.type === "audio" ? "" : "16:9")).split(":"), arCss = ar.length === 2 ? ar[0] + " / " + ar[1] : "16 / 9";
-      if (md.kind === "video") return '<div class="embed-box is-media" style="aspect-ratio:' + arCss + '"><video controls playsinline preload="metadata" src="' + esc(safeUrl(md.src)) + '"' + (opts.autoplay ? " autoplay" : "") + "></video></div>";
+      // "full" (or automatic for sites and games) fills the screen height like a Google Sites full-page embed
+      var full = r.aspect === "full" || (!r.aspect && md.kind === "iframe" && !md.video);
+      var ar = String(full ? "" : r.aspect || (r.type === "audio" ? "" : "16:9")).split(":"), arCss = ar.length === 2 ? ar[0] + " / " + ar[1] : "16 / 9";
+      var boxCls = "embed-box" + (full ? " is-full" : ""), boxStyle = full ? "" : ' style="aspect-ratio:' + arCss + '"';
+      if (md.kind === "video") return '<div class="embed-box is-media"' + (full ? "" : ' style="aspect-ratio:' + arCss + '"') + '><video controls playsinline preload="metadata" src="' + esc(safeUrl(md.src)) + '"' + (opts.autoplay ? " autoplay" : "") + "></video></div>";
       if (md.kind === "audio") return '<div class="embed-audio"><audio controls preload="metadata" src="' + esc(safeUrl(md.src)) + '"></audio></div>';
       var frame = '<iframe src="' + esc(safeUrl(md.src)) + '" title="' + esc(r.title) + '" ' + Media.allowFor(md) + ' loading="lazy" referrerpolicy="strict-origin-when-cross-origin"></iframe>';
       if (opts.cover) { // tap-to-play keeps heavy games/videos from loading until needed
         var th = Links.thumb(r);
-        return '<div class="embed-box" style="aspect-ratio:' + arCss + '" data-src="' + esc(safeUrl(md.src)) + '" data-title="' + esc(r.title) + '"' + (md.game ? " data-app" : "") + '>' +
+        return '<div class="' + boxCls + '"' + boxStyle + ' data-src="' + esc(safeUrl(md.src)) + '" data-title="' + esc(r.title) + '"' + (md.game ? " data-app" : "") + '>' +
           '<button type="button" class="play-cover" data-play' + (th ? ' style="background-image:url(&quot;' + esc(th) + '&quot;)"' : "") + '><span class="play-btn">' + icon(md.video ? "video" : md.game ? "game" : "spark") + "<b>" + (md.video ? "Play video" : md.game ? "Play game" : "Start") + "</b></span></button></div>";
       }
-      return '<div class="embed-box" style="aspect-ratio:' + arCss + '">' + frame + "</div>";
+      return '<div class="' + boxCls + '"' + boxStyle + ">" + frame + "</div>";
     }
   };
   window.Hive.Media = Media;
@@ -512,7 +524,7 @@
         '<span class="tile-foot"><span class="mono">' + (ext ? "Website" : "Page") + flag + '</span><span class="tile-go">Open ' + icon(ext ? "external" : "down", ext ? "" : "rot") + "</span></span></a>" + edit + "</li>";
     }
     if (kind === "embed" || kind === "video") {
-      var r = { title: s.title, url: s.url, type: kind === "video" ? "video" : "embed", aspect: s.body || "16:9", display: "inline", thumbnail: s.bgImage };
+      var r = { title: s.title, url: s.url, type: kind === "video" ? "video" : "embed", aspect: s.body || "", display: "inline", thumbnail: s.bgImage };
       return cell + '<div class="' + cls + ' tile-embed"' + t.style + '><div class="tile-embed-head">' + badge + '<span><span class="tile-title">' + esc(s.title) + "</span>" + (s.subtitle ? '<span class="tile-sub">' + esc(s.subtitle) + "</span>" : "") + "</span></div>" +
         (s.url ? Media.html(r, { cover: true }) : '<p class="muted">No link yet.</p>') +
         '<div class="tile-embed-foot">' + (s.url ? '<button type="button" class="btn btn-sm" data-full>' + icon("external") + ' Full screen</button><a class="btn btn-sm btn-ghost" href="' + esc(safeUrl(Media.srcFromCode(s.url))) + '" target="_blank" rel="noopener">Open in new tab</a>' : "") + flag + "</div></div>" + edit + "</li>";
@@ -598,6 +610,14 @@
       '<span class="row-open">' + verb + (direct ? " " + icon("external") : "") + "</span></a>" + (state.editing ? editBtns("resource", r.id) : "") + "</li>";
   }
   /** a resource shown as part of the page: playable game, video or interactive */
+  /** shown right on the page: items set to "Show on the page", and videos (so they play directly) */
+  function isInline(r) {
+    if (r.display === "inline") return true;
+    if (r.display && r.display !== "auto") return false;
+    if (!r.url || r.embedOk === "no") return false;
+    var md = Media.resolve(r, false);
+    return !!md && (md.kind === "video" || (md.video && (r.type === "video" || !!Links.youtube(Media.srcFromCode(r.url)) || /vimeo\.com|loom\.com|fb\.watch|facebook\.com\/.+\/videos/.test(r.url))));
+  }
   function inlineHTML(r) {
     var hidden = !notFalse(r.visible), t = TYPES[r.type] || TYPES.link;
     var heavy = r.type === "game" || r.type === "video" || r.type === "app";
@@ -731,7 +751,7 @@
       (state.editing ? '<div class="hero-edit"><button type="button" class="btn btn-sm" data-edit-tab="' + esc(t.id) + '">' + icon("edit") + " Edit this tab</button></div>" : "") + "</header>";
     if (t.body) out += '<article class="note-body tab-body">' + paras(t.body) + "</article>";
     if (t.url && safeUrl(Media.srcFromCode(t.url))) {
-      var r = { id: "tab-" + t.id, title: t.title || t.label, url: t.url, type: "embed", aspect: t.aspect || "16:9" };
+      var r = { id: "tab-" + t.id, title: t.title || t.label, url: t.url, type: "embed", aspect: Links.youtube(Media.srcFromCode(t.url)) ? "16:9" : "full" };
       var player = Media.html(r);
       out += player ? '<div class="tab-embed">' + player + "</div>" : '<p><a class="btn btn-honey btn-xl" href="' + esc(safeUrl(Media.srcFromCode(t.url))) + '" target="_blank" rel="noopener">Open ' + esc(t.label) + " " + icon("external") + "</a></p>";
     }
@@ -744,8 +764,8 @@
     var s = state.sec[id];
     if (!s) return '<div class="empty"><h1>Section not found</h1><p>It may have been moved or removed.</p><a class="btn btn-honey" href="#/">Go to Home</a></div>';
     var items = sortItems(visibleRes(id), s.sort), t = toneAttr(s);
-    var inline = items.filter(function (r) { return r.display === "inline"; });
-    var rest = items.filter(function (r) { return r.display !== "inline"; });
+    var inline = items.filter(isInline);
+    var rest = items.filter(function (r) { return !isInline(r); });
     var shelf = s.layout === "shelf" || (s.layout === "auto" && rest.length && rest.every(function (r) { return r.type === "book"; }));
     var apps = s.layout === "apps";
     var out = crumbs(id);
@@ -1259,7 +1279,7 @@
     stay($("#viewer"));
     viewerOpenFor = r.id;
     if (flip) { flip.destroy(); flip = null; }
-    var t = TYPES[r.type] || TYPES.link, body = "", url = r.url || "", playable = false, isFlip = !!url && isFlipbook(r);
+    var t = TYPES[r.type] || TYPES.link, body = "", url = r.url || "", playable = false, isFlip = !!url && isFlipbook(r), win = false, pageEmbed = false;
     $("#viewer-title").textContent = r.title;
     var meta = '<p class="viewer-meta"><span class="mono">' + (isFlip ? "Flipbook" : t.label) + "</span>" + chipsFor(r) + '<span class="row-path">' + esc(pathOf(r.sectionId)) + "</span>" + (r.author ? "<span>By " + esc(r.author) + "</span>" : "") + "</p>";
     if (r.type === "note") {
@@ -1274,23 +1294,34 @@
     } else if (r.type === "image" && !Links.isFolder(url)) {
       body = '<div class="viewer-img"><img src="' + esc(Links.image(url, 1600)) + '" alt="' + esc(r.title) + '"></div>';
     } else {
-      var md = Media.resolve(r, true);
+      var md = Media.resolve(r, true, true);
+      win = !!md && r.display !== "viewer"; pageEmbed = !!(md && md.page);
       if (md && md.kind === "iframe") { playable = true; body = '<div class="frame-wrap"><div class="frame-loading">' + icon("hex", "spin") + ' Loading…</div><iframe src="' + esc(safeUrl(md.src)) + '" title="' + esc(r.title) + '" ' + Media.allowFor(md) + ' referrerpolicy="strict-origin-when-cross-origin"></iframe></div>' + (md.game || r.type === "embed" ? '<p class="inline-note">Not showing? Some sites do not allow embedding — use “Open in new tab”.</p>' : ""); }
       else if (md) { playable = true; body = Media.html(r, { autoplay: true }); }
       else body = '<div class="viewer-empty">' + icon(t.icon, "big") + "<p>" + (r.description ? esc(r.description) : "This opens on another website.") + "</p>" + (safeUrl(url) ? '<a class="btn btn-honey btn-xl" data-track="open" href="' + esc(safeUrl(Media.srcFromCode(url))) + '" target="_blank" rel="noopener">' + (r.type === "app" ? "Launch " + esc(r.title) : "Open " + esc(t.label === "Website" ? "website" : t.label)) + " " + icon("external") + "</a>" : '<p class="flag">This link is not allowed.</p>') + "</div>";
     }
-    $("#viewer-body").innerHTML = meta + (r.description && r.type !== "note" && (playable || isFlip) ? '<p class="viewer-desc">' + esc(r.description) + "</p>" : "") + body;
+    var descHTML = r.description && r.type !== "note" && (playable || isFlip) ? '<p class="viewer-desc">' + esc(r.description) + "</p>" : "";
+    // full window (like Google Sites): the page, game or video fills the screen; details sit behind the ⓘ button
+    $("#viewer-body").innerHTML = win ? body : meta + descHTML + body;
+    $("#viewer-info").innerHTML = win ? meta + descHTML : "";
     $("#viewer").classList.toggle("is-flip", isFlip);
+    $("#viewer").classList.toggle("is-window", win);
+    $("#viewer").classList.remove("show-details");
     var fr = $("#viewer-body iframe"); if (fr) fr.addEventListener("load", function () { var l = $("#viewer-body .frame-loading"); if (l) l.remove(); });
     var acts = [];
     var openUrl = safeUrl(Media.srcFromCode(url));
-    if (playable) acts.push('<button class="btn btn-honey" type="button" data-full>' + icon("external") + " Full screen</button>");
-    if (openUrl) acts.push('<a class="btn' + (playable ? "" : " btn-honey") + '" data-track="open" href="' + esc(safeUrl(openUrl)) + '" target="_blank" rel="noopener">' + icon("external") + (isFlip ? " Open PDF" : " Open in new tab") + "</a>");
+    if (playable && !win) acts.push('<button class="btn btn-honey" type="button" data-full>' + icon("external") + " Full screen</button>");
+    if (openUrl && !win) acts.push('<a class="btn' + (playable ? "" : " btn-honey") + '" data-track="open" href="' + esc(safeUrl(openUrl)) + '" target="_blank" rel="noopener">' + icon("external") + (isFlip ? " Open PDF" : " Open in new tab") + "</a>");
     var dl = Links.download(url) || MS.download(url); if (dl) acts.push('<a class="btn" data-track="download" href="' + esc(safeUrl(dl)) + '" target="_blank" rel="noopener">' + icon("download") + " Download</a>");
     if (openUrl) acts.push('<button class="btn" type="button" data-copy="' + esc(openUrl) + '">' + icon("copy") + " Copy link</button>");
     if (navigator.share) acts.push('<button class="btn" type="button" data-share>' + icon("share") + " Share</button>");
     if (state.editing) acts.push('<button class="btn btn-ghost" type="button" data-edit="resource" data-id="' + esc(r.id) + '">' + icon("edit") + " Edit</button>");
     $("#viewer-actions").innerHTML = acts.join("");
+    $("#viewer-tools").innerHTML = win ? (
+      (pageEmbed && openUrl ? '<a class="btn btn-sm btn-ghost viewer-hint" data-track="open" href="' + esc(openUrl) + '" target="_blank" rel="noopener">Not showing? Open it in a new tab</a>' : "") +
+      '<button class="btn btn-sm" type="button" data-full title="Full screen">' + icon("expand") + "<span>Full screen</span></button>" +
+      (openUrl ? '<a class="btn btn-sm" data-track="open" href="' + esc(openUrl) + '" target="_blank" rel="noopener" title="Open in new tab">' + icon("external") + "<span>New tab</span></a>" : "") +
+      '<button class="btn btn-sm" type="button" data-details aria-expanded="false" title="Details, rating and sharing">' + icon("info") + "<span>Details</span></button>") : "";
     $("#viewer-react").innerHTML = r._temp || r.type === "note" ? "" : reactBar(r);
     var v = $("#viewer"); v.hidden = false; document.body.classList.add("locked");
     requestAnimationFrame(function () { v.classList.add("open"); });
@@ -1314,6 +1345,10 @@
     viewerOpenFor = null; viewerTemp = false;
   }
   $("#viewer-close").addEventListener("click", function () { closeViewer(false); });
+  $("#viewer-tools").addEventListener("click", function (e) {
+    var d = e.target.closest("[data-details]"); if (!d) return;
+    var on = $("#viewer").classList.toggle("show-details"); d.setAttribute("aria-expanded", String(on));
+  });
   $("#viewer-actions").addEventListener("click", function (e) {
     var c = e.target.closest("[data-copy]");
     if (c) copyText(c.dataset.copy);
