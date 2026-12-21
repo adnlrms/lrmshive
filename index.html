@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="en" data-theme="light" data-text="1">
+<html lang="en" data-theme="light" data-text="1" data-view="standard">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
@@ -57,6 +57,12 @@
           <label class="field"><span>Division</span>
             <input name="division" class="caps" autocomplete="off" autocapitalize="characters" required placeholder="E.G. BUTUAN CITY"></label>
         </div>
+        <fieldset class="view-pick" id="view-pick">
+          <legend>How should the screen look?</legend>
+          <label class="vp-card"><input type="radio" name="view" value="standard" checked><span class="vp-aa vp-s" aria-hidden="true">Aa</span><span class="vp-txt"><b>Standard</b><small>Fits more on the screen</small></span></label>
+          <label class="vp-card"><input type="radio" name="view" value="easy"><span class="vp-aa vp-e" aria-hidden="true">Aa</span><span class="vp-txt"><b>Easy view</b><small>Bigger text and buttons, easier to read</small></span></label>
+          <p class="vp-note">You can change this anytime with <b>Text size</b> at the top.</p>
+        </fieldset>
         <details class="privacy">
           <summary>Read the privacy statement</summary>
           <div id="privacy-text" class="privacy-text"></div>
@@ -82,7 +88,7 @@
     </a>
     <button class="searchbar" id="open-search" type="button" aria-label="Search all resources">
       <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.6-3.6"/></svg>
-      <span>Search lessons, books, forms…</span>
+      <span>Search<span class="sb-long"> lessons, books, forms…</span></span>
       <kbd>/</kbd>
     </button>
     <span class="hdr-clock" data-clock="short" aria-label="Date and time"></span>

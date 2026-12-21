@@ -185,16 +185,23 @@ Text size: the **Text size** button offers **Small, Normal, Big and Biggest**; t
 - Sites that refuse to be shown inside another site (Facebook pages, GitHub, plain `http://` sites…) show a big **Open** button instead. If a page looks blank, use **New tab**, and run **Test all links**.
 - Other choices per item (under *More options › How it opens*): **Full screen**, **Pop-up box**, **Show on the page**, **Flipbook**, **Open directly in a new tab**.
 
-### Full page embed (like Google Sites)
-Choose **Full page embed** and the website or app takes up the **whole width and height of the page** under your menu, with no title bar, edges or footer, just like a Google Sites "Full page embed". A small round tool pill in the bottom-left corner offers Back, Full screen, Open in a new tab and, while editing, Edit.
+### Full page embed (like Google Sites) — now automatic
+Websites, games, apps and embed codes **fill the whole page** under your menu by themselves, with no title bar, edges or footer, just like a Google Sites "Full page embed". Videos still play right on the folder page or tile.
+- **Menu tabs:** choose *What the tab opens* › **A website, app or game**, and paste a link **or an embed code**. Teachers tap the tab and the app is there, with no tiles to click.
+- **Interactive tiles:** games, apps and websites open full page; videos play on the tile. Pick *Play it on the tile* to keep a game small on the page.
+- **Resources:** *Automatic* = full page. Pick *Inside the page with a title bar* to show the description and ratings around it.
+- A big round pill in the bottom-left corner gives **Back**, **Full screen** and **New tab**.
+- Sites that refuse to be shown inside other pages still open in a new tab.
 
-Where to find it:
-- **Resource** › More options › *How it opens* › **Full page embed**
-- **Link tile** › *How it shows* › **Full page embed**
-- **Interactive / Video tile** › *How it shows* › **Full page embed** (the tile becomes a normal tile that opens the app full page; the other choices still play it right on the tile)
-- **Menu tab** › Website › *How it shows* › **Full page embed**; or a Page tab with a website or app › tick **Full page embed**
-
-Sites that refuse to be shown inside other pages still open in a new tab.
+### Two views: Standard and Easy view
+- **Standard** (the default) fits the screen: about 15px text on a small phone, 16px on a big phone or tablet, 17px on a computer. Compact menu and buttons, for younger users.
+- **Easy view** is for older eyes and hands: 18–21px text, bigger buttons, words under every icon, the helper button always labeled.
+- **How visitors choose:**
+  - The welcome form asks *How should the screen look?* (Standard / Easy view) and shows the change right away. If the phone or browser is already set to large text, Easy view is picked for them.
+  - Visitors registered before this choice existed see a one-time card: *Is the text easy to read?* › **Make it bigger** / **It's fine**.
+  - If someone pinch-zooms because the text looks small, the card offers Easy view (once per visit).
+  - Anytime: **Text size** at the top › Screen view (Standard / Easy view) and Text size (Small to Biggest), which works with either view.
+- For everyone: darker gray text, a strong navy-and-honey focus ring, dark icons on honey tiles, every menu tab visible, calm page fades.
 
 ## Admin settings at a glance
 Open **Admin settings** (lock button › log in). It opens on **Start here**:
@@ -242,7 +249,7 @@ Open **Admin › Accounts & safety › Is the site working?** (under More option
 5. Every visible resource has a link, and **Check all links** shows nothing red.
 6. AI (optional): key saved, **Test the AI** answers.
 7. The site opens from `https://…github.io/…` and the **Install** button appears (offline files active after one reload).
-8. The website and backend versions match (both 2.3.x). After every website upload, bump `VERSION` in `sw.js`; after every `Code.gs` change, deploy a **New version**.
+8. The website and backend versions match (both 2.5.x). After every website upload, bump `VERSION` in `sw.js`; after every `Code.gs` change, deploy a **New version**.
 9. Try it on a phone at the biggest text size, and once as a teacher who is not logged in.
 
 When a new version is uploaded, teachers who have the site open see **“A new version of LRMS-HIVE is ready — Refresh”** instead of being interrupted.
@@ -250,6 +257,10 @@ When a new version is uploaded, teachers who have the site open see **“A new v
 ## Updating the website later
 Upload changed files to GitHub. Then open `sw.js` and change `VERSION` (e.g. `hive-v1.0.1`) so installed apps pick up the new files.
 If you change `Code.gs`, use **Deploy › Manage deployments › Edit (pencil) › Version: New version › Deploy** — the URL stays the same.
+
+**Upgrading to v2.5:** upload all the website files (index.html changed too) and paste the new `Code.gs` (version number only), then deploy a **New version** (Manage deployments › Edit).
+
+**Upgrading to v2.4:** upload all the website files (index.html changed too) and paste the new `Code.gs` (version number only), then deploy a **New version** (Manage deployments › Edit).
 
 **Upgrading to v2.3:** upload all the website files and paste the new `Code.gs` (version number only), then deploy a **New version** (Manage deployments › Edit).
 

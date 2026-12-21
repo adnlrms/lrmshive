@@ -379,6 +379,9 @@
     $("#privacy-text").innerHTML = privacyHTML();
     $("#gate-status").hidden = true;
     $("#gate-form").hidden = false;
+    // suggest Easy view to people whose phone or browser is set to large text
+    var gf = $("#gate-form"), pick = prefs.view || (likesBigText() ? "easy" : "standard"), rb = gf.querySelector('[name=view][value="' + pick + '"]');
+    if (rb) { rb.checked = true; document.documentElement.dataset.view = pick; }
     fitLines();
     // put the cursor in the first box, but never pull it away from a box the visitor is already typing in
     if (innerWidth > 700) setTimeout(function () { var f = $("#gate-form"); if (!f.contains(document.activeElement) && !f.name.value) f.name.focus({ preventScroll: true }); }, 400);
@@ -411,6 +414,10 @@
     var up = el.value.toUpperCase();
     if (up !== el.value) { var s0 = el.selectionStart, s1 = el.selectionEnd; el.value = up; try { el.setSelectionRange(s0, s1); } catch (x) {} }
   });
+  $("#gate-form").addEventListener("change", function (e) {
+    if (e.target.name !== "view") return;
+    document.documentElement.dataset.view = e.target.value === "easy" ? "easy" : "standard"; // preview it right away
+  });
   $("#gate-form").addEventListener("submit", function (e) {
     e.preventDefault();
     var f = e.target, v = {}, missing = [], labels = { name: "full name", school: "school", district: "district", division: "division" };
@@ -426,6 +433,7 @@
     v.visitorId = (visitor() && visitor().visitorId) || API.uid("v");
     v.savedAt = new Date().toISOString();
     API.LS.set("hive.visitor", v); rememberDevice(v);
+    var vpick = f.querySelector("[name=view]:checked"); setView(vpick ? vpick.value : "standard", true);
     API.SS.set("hive.logged", false);
     renderFooter();
     closeGate();
@@ -517,7 +525,7 @@
     var badge = '<span class="tile-badge">' + icon(s.icon || "folder") + "</span>";
     var head = badge + '<span class="tile-title">' + esc(s.title) + "</span>" + (s.subtitle ? '<span class="tile-sub">' + esc(s.subtitle) + "</span>" : "");
     var edit = state.editing ? editBtns("section", s.id) : "";
-    var cell = '<li class="tile-cell' + spanCls(s) + ((kind === "embed" || kind === "video") && s.body !== "fullpage" ? " is-embed" : "") + '" data-id="' + esc(s.id) + '">';
+    var cell = '<li class="tile-cell' + spanCls(s) + ((kind === "embed" || kind === "video") && !tileFullPage(s) ? " is-embed" : "") + '" data-id="' + esc(s.id) + '">';
     var flag = hidden ? '<span class="mono"> · hidden</span>' : "";
     if (kind === "link") {
       var inside = tileOpensInside(s), ext = isExternal(s.url) && !inside;
@@ -529,7 +537,7 @@
         '<span class="tile-foot"><span class="mono">' + (kind === "video" ? "Video" : "App") + flag + '</span><span class="tile-go">Open ' + icon("down", "rot") + "</span></span></a>" + edit + "</li>";
     }
     if (kind === "embed" || kind === "video") {
-      var r = { title: s.title, url: s.url, type: kind === "video" ? "video" : "embed", aspect: s.body || "", display: "inline", thumbnail: s.bgImage };
+      var r = { title: s.title, url: s.url, type: kind === "video" ? "video" : "embed", aspect: s.body === "tile" ? "" : s.body || "", display: "inline", thumbnail: s.bgImage };
       return cell + '<div class="' + cls + ' tile-embed"' + t.style + '><div class="tile-embed-head">' + badge + '<span><span class="tile-title">' + esc(s.title) + "</span>" + (s.subtitle ? '<span class="tile-sub">' + esc(s.subtitle) + "</span>" : "") + "</span></div>" +
         (s.url ? Media.html(r, { cover: true }) : '<p class="muted">No link yet.</p>') +
         '<div class="tile-embed-foot">' + (s.url ? '<button type="button" class="btn btn-sm" data-full>' + icon("external") + ' Full screen</button><a class="btn btn-sm btn-ghost" href="' + esc(safeUrl(Media.srcFromCode(s.url))) + '" target="_blank" rel="noopener">Open in new tab</a>' : "") + flag + "</div></div>" + edit + "</li>";
@@ -728,7 +736,7 @@
   function findTab(id) { return navItems().filter(function (t) { return !t.builtin && t.id === id; })[0]; }
   function tabHref(t) {
     if (t.builtin) return t.id === "home" ? "#/" : "#/" + t.id;
-    if (t.type === "link") return t.newTab || Links.framesBlocked(Media.srcFromCode(t.url || "")) ? safeUrl(t.url) || "#/" : "#/t/" + encodeURIComponent(t.id);
+    if (t.type === "link") return t.newTab || Links.framesBlocked(Media.srcFromCode(t.url || "")) ? safeUrl(Media.srcFromCode(t.url || "")) || "#/" : "#/t/" + encodeURIComponent(t.id);
     if (t.type === "section") return "#/s/" + encodeURIComponent(t.sectionId || "");
     return "#/t/" + encodeURIComponent(t.id);
   }
@@ -759,6 +767,7 @@
   /** the page-filling frame: from its top to the bottom of the screen, never tiny */
   function sizeSiteFrames() {
     document.body.classList.toggle("is-fullpage", !!$(".fp-page"));
+    if ($(".fp-page") && $(".view-suggest")) { closeViewSuggest(); API.SS.set("hive.viewAsked", false); } // never cover a full-page app; ask again later
     var boxes = $$(".site-frame"); if (!boxes.length) return;
     $$(".site-frame iframe").forEach(function (f) { if (f._lw) return; f._lw = 1; f.addEventListener("load", function () { var l = f.parentNode.querySelector(".frame-loading"); if (l) l.remove(); }); });
     var bar = $(".topbar"), barH = bar ? bar.getBoundingClientRect().height : 0;
@@ -788,15 +797,18 @@
       // Google Sites "Full page embed": nothing but the app, edge to edge under the menu; a small tool pill floats in a corner
       return '<div class="site-frame fp-frame' + (md.video || md.kind === "video" ? " is-video" : "") + '">' + player + "</div>" +
         '<div class="fp-tools" role="toolbar" aria-label="' + esc(r.title) + '">' +
-          (opts.back ? '<a class="fp-btn" href="' + opts.back + '" title="Back" aria-label="Back">' + icon("down", "rot") + "</a>" : "") +
+          (opts.back ? '<a class="fp-btn fp-back" href="' + opts.back + '">' + icon("down", "rot") + "<span>Back</span></a>" : "") +
           '<span class="fp-name">' + esc(r.title) + "</span>" +
-          '<button class="fp-btn" type="button" data-full title="Full screen" aria-label="Full screen">' + icon("expand") + "</button>" +
-          (openUrl ? '<a class="fp-btn" data-track="open" href="' + esc(openUrl) + '" target="_blank" rel="noopener" title="Not showing? Open in a new tab" aria-label="Open in a new tab">' + icon("external") + "</a>" : "") +
+          '<button class="fp-btn" type="button" data-full title="Full screen" aria-label="Full screen">' + icon("expand") + "<span>Full screen</span></button>" +
+          (openUrl ? '<a class="fp-btn" data-track="open" href="' + esc(openUrl) + '" target="_blank" rel="noopener" title="Not showing? Open in a new tab" aria-label="Open in a new tab">' + icon("external") + "<span>New tab</span></a>" : "") +
           (opts.edit ? opts.edit.replace(/btn btn-sm btn-ghost/, "fp-btn") : "") + "</div>";
     }
     if (!player) return bar + '<div class="viewer-empty">' + icon("link", "big") + "<p>This site does not allow being shown inside another page.</p>" + (openUrl ? '<a class="btn btn-honey btn-xl" data-track="open" href="' + esc(openUrl) + '" target="_blank" rel="noopener">Open ' + esc(r.title) + " " + icon("external") + "</a>" : "") + "</div>";
     return bar + '<div class="site-frame' + (md.video || md.kind === "video" ? " is-video" : "") + '">' + player + "</div>";
   }
+  /** like Google Sites: websites, games, apps and embeds fill the whole page by themselves; videos and audio keep a title and details */
+  function autoFull(r) { var md = Media.resolve(r, true, true); return !!md && !(md.kind === "video" || md.kind === "audio" || md.video); }
+  window.Hive.autoFull = autoFull;
   function fullPageHTML(r, opts) { return '<div class="site-page fp-page">' + siteFrameHTML(r, Object.assign({}, opts, { full: true })) + "</div>"; }
   var pageResFor = null;
   function viewResPage(id) {
@@ -807,7 +819,8 @@
     if (openUrl) acts.push('<button class="btn" type="button" data-copy="' + esc(openUrl) + '">' + icon("copy") + " Copy link</button>");
     if (navigator.share) acts.push('<button class="btn" type="button" data-share-res="' + esc(r.id) + '">' + icon("share") + " Share</button>");
     var editBtn = state.editing ? '<button class="btn btn-sm btn-ghost" type="button" data-edit="resource" data-id="' + esc(r.id) + '">' + icon("edit") + "<span>Edit</span></button>" : "";
-    var out = r.display === "fullpage" && Media.resolve(r, true, true) ? fullPageHTML(r, { back: "#/s/" + esc(r.sectionId), edit: editBtn }) : '<div class="site-page">' + siteFrameHTML(r, { back: "#/s/" + esc(r.sectionId), edit: state.editing ? '<button class="btn btn-sm btn-ghost" type="button" data-edit="resource" data-id="' + esc(r.id) + '">' + icon("edit") + "<span>Edit</span></button>" : "" }) +
+    var full = r.display === "fullpage" ? !!Media.resolve(r, true, true) : (!r.display || r.display === "auto") && autoFull(r);
+    var out = full ? fullPageHTML(r, { back: "#/s/" + esc(r.sectionId), edit: editBtn }) : '<div class="site-page">' + siteFrameHTML(r, { back: "#/s/" + esc(r.sectionId), edit: state.editing ? '<button class="btn btn-sm btn-ghost" type="button" data-edit="resource" data-id="' + esc(r.id) + '">' + icon("edit") + "<span>Edit</span></button>" : "" }) +
       '<div class="site-below"><p class="viewer-meta"><span class="mono">' + esc((TYPES[r.type] || TYPES.link).label) + "</span>" + chipsFor(r) + '<span class="row-path">' + esc(pathOf(r.sectionId)) + "</span>" + (r.author ? "<span>By " + esc(r.author) + "</span>" : "") + "</p>" +
       (r.description ? '<p class="viewer-desc">' + esc(r.description) + "</p>" : "") + reactBar(r) + (acts.length ? '<div class="site-actions">' + acts.join("") + "</div>" : "") + "</div></div>";
     if (out.indexOf("fp-page") > 0) pageResFor = r.id;
@@ -817,25 +830,31 @@
   }
   function tileOpensInside(s) { return s && s.kind === "link" && isExternal(s.url) && s.body !== "newtab" && !Links.framesBlocked(Media.srcFromCode(s.url)); }
   /** an Interactive or Video tile set to "Full page embed" becomes a tile that opens the app filling the page */
-  function tileFullPage(s) { return s && (s.kind === "embed" || s.kind === "video") && s.body === "fullpage" && !!s.url; }
+  function tileFullPage(s) {
+    if (!s || !s.url || (s.kind !== "embed" && s.kind !== "video")) return false;
+    if (s.body === "fullpage") return true;
+    return !s.body && s.kind === "embed" && autoFull({ url: s.url, type: "embed" });
+  }
   function viewWebTile(id) {
     var s = state.sec[id];
     if (!s || !s.url) return '<div class="empty"><h1>Not found</h1><a class="btn btn-honey" href="#/">Go to Home</a></div>';
     var up = s.parentId ? (String(s.parentId).indexOf("tab:") === 0 ? "#/t/" + esc(s.parentId.slice(4)) : "#/s/" + esc(s.parentId)) : "#/";
     var ed = state.editing ? '<button class="btn btn-sm btn-ghost" type="button" data-edit="section" data-id="' + esc(s.id) + '">' + icon("edit") + "<span>Edit</span></button>" : "";
     if (tileFullPage(s)) return fullPageHTML({ id: "tile-" + s.id, title: s.title, url: s.url, type: s.kind === "video" ? "video" : "embed" }, { back: up, edit: ed });
-    if (s.kind === "link" && s.body === "fullpage") return fullPageHTML({ id: "tile-" + s.id, title: s.title, url: s.url, type: "link" }, { back: up, edit: ed });
+    if (s.kind === "link" && s.body !== "bar") return fullPageHTML({ id: "tile-" + s.id, title: s.title, url: s.url, type: "link" }, { back: up, edit: ed });
     return '<div class="site-page">' + siteFrameHTML({ id: "tile-" + s.id, title: s.title, url: s.url, type: "link" }, { back: up, edit: state.editing ? '<button class="btn btn-sm btn-ghost" type="button" data-edit="section" data-id="' + esc(s.id) + '">' + icon("edit") + "<span>Edit</span></button>" : "" }) + "</div>";
   }
   function viewTab(id) {
     var t = findTab(id);
     if (!t) return '<div class="empty"><h1>Page not found</h1><p>This tab may have been removed.</p><a class="btn btn-honey" href="#/">Go to Home</a></div>';
     var tabEd = state.editing ? '<button class="btn btn-sm btn-ghost" type="button" data-edit-tab="' + esc(t.id) + '">' + icon("edit") + "<span>Edit tab</span></button>" : "";
-    if (t.fullPage && t.url && safeUrl(Media.srcFromCode(t.url)) && (t.type === "link" || t.type === "page")) {
-      var fr = { id: "tab-" + t.id, title: t.title || t.label, url: t.url, type: t.type === "link" ? "link" : "embed" };
+    var tabKids = (state.data.sections || []).some(function (x) { return x.parentId === "tab:" + t.id && notFalse(x.visible); });
+    var tabFull = t.type === "link" ? t.fullPage !== false : t.type === "page" && (t.fullPage === true || (t.fullPage !== false && !t.body && !tabKids));
+    if (tabFull && t.url && safeUrl(Media.srcFromCode(t.url))) {
+      var fr = { id: "tab-" + t.id, title: t.title || t.label, url: t.url, type: t.type === "link" && !/<iframe/i.test(t.url) ? "link" : "embed" };
       if (Media.resolve(fr, true, true)) return fullPageHTML(fr, { edit: tabEd });
     }
-    if (t.type === "link") return '<div class="site-page">' + siteFrameHTML({ id: "tab-" + t.id, title: t.title || t.label, url: t.url, type: "link" }, { edit: state.editing ? '<button class="btn btn-sm btn-ghost" type="button" data-edit-tab="' + esc(t.id) + '">' + icon("edit") + "<span>Edit tab</span></button>" : "" }) + "</div>";
+    if (t.type === "link") return '<div class="site-page">' + siteFrameHTML({ id: "tab-" + t.id, title: t.title || t.label, url: t.url, type: /<iframe/i.test(t.url || "") ? "embed" : "link" }, { edit: state.editing ? '<button class="btn btn-sm btn-ghost" type="button" data-edit-tab="' + esc(t.id) + '">' + icon("edit") + "<span>Edit tab</span></button>" : "" }) + "</div>";
     var out = '<header class="sec-hero tab-hero"><span class="tile-badge big">' + icon(t.icon || "file") + "</span><div><h1>" + esc(t.title || t.label) + "</h1>" + (t.subtitle ? "<p>" + esc(t.subtitle) + "</p>" : "") + "</div>" +
       (state.editing ? '<div class="hero-edit"><button type="button" class="btn btn-sm" data-edit-tab="' + esc(t.id) + '">' + icon("edit") + " Edit this tab</button></div>" : "") + "</header>";
     if (t.body) out += '<article class="note-body tab-body">' + paras(t.body) + "</article>";
@@ -1589,6 +1608,8 @@
     var dark = prefs.theme ? prefs.theme === "dark" : matchMedia("(prefers-color-scheme: dark)").matches;
     document.documentElement.dataset.theme = dark ? "dark" : "light";
     document.documentElement.dataset.text = /^[0-3]$/.test(String(prefs.text)) ? String(prefs.text) : "1";
+    document.documentElement.dataset.view = prefs.view === "easy" ? "easy" : "standard";
+    if (typeof sizeSiteFrames === "function") setTimeout(sizeSiteFrames, 30);
     $("#btn-theme span").textContent = dark ? "Light" : "Dark";
     $('meta[name="theme-color"]').content = dark ? "#0E1A27" : "#13283F";
   }
@@ -1606,11 +1627,17 @@
     if ($(".text-menu:not(.is-leaving)")) return closeTextMenu();
     var btn = $("#btn-text"), r = btn.getBoundingClientRect(), cur = String(prefs.text || "1");
     var m = document.createElement("div"); m.className = "text-menu"; m.setAttribute("role", "menu"); m.setAttribute("aria-label", "Text size");
-    m.innerHTML = TEXT_SIZES.map(function (t) { return '<button type="button" role="menuitemradio" aria-checked="' + (t[0] === cur) + '" data-size="' + t[0] + '"><span class="ts-a ts-' + t[0] + '">A</span>' + t[1] + "</button>"; }).join("");
+    var vw = prefs.view === "easy" ? "easy" : "standard";
+    m.innerHTML = '<p class="tm-head">Screen view</p>' +
+      '<button type="button" role="menuitemradio" aria-checked="' + (vw === "standard") + '" data-view="standard"><span class="ts-a ts-1">Aa</span><span class="tm-t">Standard<small>Fits more on the screen</small></span></button>' +
+      '<button type="button" role="menuitemradio" aria-checked="' + (vw === "easy") + '" data-view="easy"><span class="ts-a ts-3">Aa</span><span class="tm-t">Easy view<small>Bigger text and buttons</small></span></button>' +
+      '<p class="tm-head">Text size</p>' + TEXT_SIZES.map(function (t) { return '<button type="button" role="menuitemradio" aria-checked="' + (t[0] === cur) + '" data-size="' + t[0] + '"><span class="ts-a ts-' + t[0] + '">A</span>' + t[1] + "</button>"; }).join("");
     m.style.top = Math.round(r.bottom + 6) + "px"; m.style.right = Math.max(8, Math.round(innerWidth - r.right)) + "px";
     document.body.appendChild(m); btn.setAttribute("aria-expanded", "true");
-    var on = m.querySelector('[aria-checked="true"]'); if (on) on.focus();
+    var on = m.querySelector('[data-size][aria-checked="true"]') || m.querySelector('[aria-checked="true"]'); if (on) on.focus();
     m.addEventListener("click", function (ev) {
+      var vb = ev.target.closest("button[data-view]");
+      if (vb) { setView(vb.getAttribute("data-view")); closeTextMenu(); return; }
       var b = ev.target.closest("[data-size]"); if (!b) return;
       prefs.text = b.getAttribute("data-size"); API.LS.set("hive.prefs", prefs); applyPrefs(); closeTextMenu();
       toast((TEXT_SIZES.filter(function (t) { return t[0] === prefs.text; })[0] || [0, "Normal"])[1] + " text");
@@ -1623,6 +1650,54 @@
     });
   });
   document.addEventListener("click", function (e) { if (!e.target.closest(".text-menu") && $(".text-menu:not(.is-leaving)")) closeTextMenu(); });
+
+  /* ---------- Standard vs Easy view ---------- */
+  function setView(v, quiet) {
+    prefs.view = v === "easy" ? "easy" : "standard"; API.LS.set("hive.prefs", prefs); applyPrefs(); closeViewSuggest();
+    if (!quiet) toast(prefs.view === "easy" ? "Easy view — bigger text and buttons" : "Standard view");
+  }
+  window.Hive.setView = setView;
+  /** hints that this person reads with large text: the phone or browser is set to bigger text, or asks for more contrast */
+  function likesBigText() {
+    try {
+      if (window.matchMedia && matchMedia("(prefers-contrast: more)").matches) return true;
+      var t = document.createElement("span"); t.style.cssText = "position:absolute;visibility:hidden;font-size:medium"; t.textContent = "A"; document.body.appendChild(t);
+      var base = parseFloat(getComputedStyle(t).fontSize); t.style.font = "-apple-system-body"; var ios = parseFloat(getComputedStyle(t).fontSize); t.remove();
+      return base > 16.5 || (ios > 18.5 && ios < 80);
+    } catch (e) { return false; }
+  }
+  window.Hive.likesBigText = likesBigText;
+  function closeViewSuggest() { var c = $(".view-suggest"); if (c) leave(c, 160, function () { c.remove(); }); }
+  /** a one-time friendly card offering Easy view (also when someone zooms in because the text looks small) */
+  function suggestView(why) {
+    if (prefs.view === "easy" || $(".view-suggest") || $("#gate:not([hidden])") || $(".fp-page") || API.SS.get("hive.viewAsked", false)) return;
+    API.SS.set("hive.viewAsked", true);
+    var c = document.createElement("div"); c.className = "view-suggest"; c.setAttribute("role", "dialog"); c.setAttribute("aria-label", "Easier to read");
+    c.innerHTML = '<span class="vs-aa" aria-hidden="true">Aa</span><div class="vs-txt"><b>' + (why === "zoom" ? "Text looks small?" : "Is the text easy to read?") + '</b><span>Easy view makes the text and buttons bigger.</span></div>' +
+      '<div class="vs-acts"><button class="btn btn-honey" type="button" data-vs="easy">Make it bigger</button><button class="btn btn-ghost" type="button" data-vs="no">' + (why === "zoom" ? "No, thanks" : "It's fine") + "</button></div>";
+    document.body.appendChild(c);
+    c.addEventListener("click", function (e) {
+      var b = e.target.closest("[data-vs]"); if (!b) return;
+      if (b.getAttribute("data-vs") === "easy") setView("easy");
+      else { if (!prefs.view) { prefs.view = "standard"; API.LS.set("hive.prefs", prefs); } closeViewSuggest(); toast("You can change this anytime with Text size at the top."); }
+    });
+  }
+  window.Hive.suggestView = suggestView;
+  // visitors who never chose (registered before this choice existed): ask once, gently
+  (function askOnce(tries) {
+    if (prefs.view || tries > 40) return;
+    if (!visitor() || $("#gate:not([hidden])") || $(".fp-page")) return setTimeout(function () { askOnce(tries + 1); }, 1500);
+    setTimeout(function () { if (prefs.view) return; if ($(".fp-page")) return askOnce(tries + 1); suggestView(likesBigText() ? "big" : "ask"); }, 1800);
+  })(0);
+  // pinch-zoom or browser zoom while in Standard view: offer Easy view once per visit
+  var baseDpr = window.devicePixelRatio || 1;
+  function zoomCheck() {
+    if (prefs.view === "easy") return;
+    var vv = window.visualViewport, z = (vv && vv.scale > 1.25) || (window.devicePixelRatio || 1) / baseDpr >= 1.25;
+    if (z) suggestView("zoom");
+  }
+  if (window.visualViewport) visualViewport.addEventListener("resize", zoomCheck);
+  window.addEventListener("resize", zoomCheck);
   window.addEventListener("resize", closeTextMenu);
   document.addEventListener("keydown", function (e) {
     if (e.key === "/" && !/INPUT|TEXTAREA|SELECT/.test(document.activeElement.tagName) && $("#gate").hidden) { e.preventDefault(); openSearch(); }
