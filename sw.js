@@ -1,6 +1,6 @@
 /* LRMS-HIVE service worker: makes the site load instantly and work as an installed app.
    Bump VERSION whenever you upload new site files so teachers get the update. */
-var VERSION = "hive-v2.6.0";
+var VERSION = "hive-v2.6.1";
 var SHELL = [
   "./", "./index.html", "./manifest.webmanifest",
   "./assets/css/hive.css",

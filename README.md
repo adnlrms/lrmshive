@@ -261,6 +261,8 @@ If you change `Code.gs`, use **Deploy › Manage deployments › Edit (pencil) �
 
 **Video players on tiles (v2.6):** a video or game that plays on a tile is at least two tiles wide (three with Mini tiles), and the whole row on phones and narrow screens. For the biggest player choose **Tile size › Full width**. The shape (16:9, 4:3 …) is kept.
 
+**Upgrading to v2.6.1:** fixes the page not scrolling after editing a tile (once Admin settings had been opened). Upload all the website files and paste the new `Code.gs` (version number only), then deploy a **New version**.
+
 **Upgrading to v2.6:** upload all the website files and paste the new `Code.gs` (version number only), then deploy a **New version** (Manage deployments › Edit).
 
 **Upgrading to v2.5:** upload all the website files (index.html changed too) and paste the new `Code.gs` (version number only), then deploy a **New version** (Manage deployments › Edit).

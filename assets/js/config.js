@@ -7,8 +7,8 @@
   data and saves admin edits only in this browser (demo password: demo).
 */
 window.HIVE_CONFIG = {
-  API_URL: "https://script.google.com/macros/s/AKfycbxJVwDl1AjeK2JsqRyeIAS9Qj7y9au5JvD0OCnR_pmrkCxw_cgXU1LVqSXMkrmgl9Cg/exec",
-  APP_VERSION: "2.6.0",
+  API_URL: "https://script.google.com/macros/s/AKfycbzDLk7IN3JQ0CjemIRnTPecwcqle3Z-cwrAQQtUIf_KBKYJ0GJ01iUoI8UVN7lxPAQ/exec",
+  APP_VERSION: "2.6.1",
   // How long (minutes) the site trusts its saved copy before refreshing in the background.
   CACHE_MINUTES: 10
 };

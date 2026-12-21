@@ -110,7 +110,7 @@
     function close() {
       document.removeEventListener("keydown", onKey);
       if (wrap._closing) return; wrap._closing = true;
-      H.leave(wrap, 170, function () { wrap.remove(); if (!document.querySelector(".modal-backdrop") && !$(".admin") && $("#viewer").hidden && $("#search").hidden) document.body.classList.remove("locked"); });
+      H.leave(wrap, 170, function () { wrap.remove(); H.unlockIfIdle(); });
     }
     function onKey(e) { if (e.key === "Escape" && wrap === $$(".modal-backdrop").pop()) askClose(); }
     document.addEventListener("keydown", onKey);
@@ -1177,7 +1177,7 @@
     var box = hit.closest(".panel, details") || hit;
     setTimeout(function () { box.scrollIntoView({ behavior: "smooth", block: "start" }); box.classList.add("flash"); setTimeout(function () { box.classList.remove("flash"); }, 1600); }, 60);
   }
-  function closePanel() { if (panel && !panel.hidden) H.leave(panel, 220, function () { panel.hidden = true; }); document.body.classList.remove("locked"); }
+  function closePanel() { if (panel && !panel.hidden) H.leave(panel, 220, function () { panel.hidden = true; H.unlockIfIdle(); }); else H.unlockIfIdle(); }
   function refreshPanel() { if (panel && !panel.hidden) renderPane(); }
 
   function renderPane() {

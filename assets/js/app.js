@@ -104,6 +104,14 @@
   }
   window.Hive.safeUrl = safeUrl;
   window.Hive.leave = leave; window.Hive.stay = stay;
+  /** unlock page scrolling when no window is showing over the page (edit forms, admin panel, viewer, search, gallery, welcome) */
+  function unlockIfIdle() {
+    var open = document.querySelector(".modal-backdrop:not(.is-leaving), .admin:not([hidden]):not(.is-leaving), .lightbox:not(.is-leaving)") ||
+      !$("#viewer").hidden || !$("#search").hidden || !$("#gate").hidden;
+    if (!open) document.body.classList.remove("locked");
+    return !open;
+  }
+  window.Hive.unlockIfIdle = unlockIfIdle;
   /* pictures fade in as they arrive instead of popping in */
   document.addEventListener("load", function (e) { var t = e.target; if (t && t.tagName === "IMG") t.classList.add("is-in"); }, true);
   function markLoadedImages(root) { $$("img", root).forEach(function (im) { if (im.complete && im.naturalWidth) im.classList.add("is-in"); }); setTimeout(function () { $$("img:not(.is-in)", root).forEach(function (im) { im.classList.add("is-in"); }); }, 2500); }
@@ -1037,7 +1045,7 @@
     var img = $("img", d);
     function show() { img.src = newsImg(images[i], 2000); $(".lb-count", d).textContent = (i + 1) + " / " + images.length; d.classList.toggle("single", images.length < 2); }
     function go(k) { i = (i + k + images.length) % images.length; show(); }
-    function close() { document.removeEventListener("keydown", key); leave(d, 200, function () { d.remove(); if ($("#viewer").hidden && $("#search").hidden) document.body.classList.remove("locked"); }); }
+    function close() { document.removeEventListener("keydown", key); leave(d, 200, function () { d.remove(); unlockIfIdle(); }); }
     function key(e) { if (e.key === "Escape") close(); if (e.key === "ArrowRight") go(1); if (e.key === "ArrowLeft") go(-1); }
     d.addEventListener("click", function (e) {
       if (e.target.closest(".lb-prev")) go(-1); else if (e.target.closest(".lb-next")) go(1);
@@ -1245,6 +1253,7 @@
   /* ---------------- router ---------------- */
   function route() {
     if (!state.data) return;
+    unlockIfIdle(); // safety net: moving to another page never leaves scrolling stuck
     var h = location.hash || "#/", m;
     var view = $("#view");
     if (/^#\/search/.test(h)) {
@@ -1454,7 +1463,7 @@
     leave(v, 220, function () {
       if (oldFlip) oldFlip.destroy();
       v.hidden = true; $("#viewer-body").innerHTML = "";
-      if ($("#search").hidden && $("#gate").hidden) document.body.classList.remove("locked");
+      unlockIfIdle();
     });
     if (!silent && viewerOpenFor && !viewerTemp) { var r = findRes(viewerOpenFor); location.hash = r ? "#/s/" + r.sectionId : "#/"; }
     viewerOpenFor = null; viewerTemp = false;
@@ -1493,7 +1502,7 @@
     renderFilters();
     var i = $("#q"); if (q != null) i.value = q; i.focus(); i.select(); doSearch();
   }
-  function closeSearch() { var o = $("#search"); if (o.hidden) return; o.classList.remove("open"); leave(o, 180, function () { o.hidden = true; if ($("#viewer").hidden) document.body.classList.remove("locked"); }); }
+  function closeSearch() { var o = $("#search"); if (o.hidden) return; o.classList.remove("open"); leave(o, 180, function () { o.hidden = true; unlockIfIdle(); }); }
   function renderFilters() {
     var f = S.facets();
     var typeChips = ['<button type="button" class="chip' + (!sf.type ? " on" : "") + '" data-f="type" data-v="">All types</button>'].concat(Object.keys(f.type).sort().map(function (k) {
