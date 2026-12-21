@@ -774,7 +774,7 @@
     document.documentElement.style.setProperty("--topbar-h", Math.round(barH) + "px");
     boxes.forEach(function (b) {
       var top = b.getBoundingClientRect().top + (window.scrollY || 0), full = b.classList.contains("fp-frame");
-      b.style.height = (full ? Math.max(300, Math.round(innerHeight - top)) : Math.max(420, Math.round(innerHeight - top - 10))) + "px";
+      b.style.height = (full ? Math.max(300, Math.round(innerHeight)) : Math.max(420, Math.round(innerHeight - top - 10))) + "px";
     });
   }
   window.addEventListener("resize", function () { sizeSiteFrames(); });

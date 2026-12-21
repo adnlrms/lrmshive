@@ -1545,3 +1545,24 @@ body:has(.demo-ribbon) .view-suggest { bottom: 48px; }
 .text-menu { min-width: 230px; }
 .text-menu button[aria-checked="true"] small { color: rgba(255,255,255,.82); }
 .cal-head { flex-wrap: wrap; } .cal-head h2 { min-width: 0; } @media (max-width: 380px) { .cal-head [data-cal="0"] { flex-basis: 100%; } }
+
+/* =====================================================================
+   v2.6 fixes
+   ===================================================================== */
+/* videos and games that play ON a tile get a real screen: at least two tiles wide,
+   the whole row on phones and narrow screens ("Full width" in Tile size = the whole row everywhere) */
+.tiles { container-type: inline-size; }
+.tiles > .tile-cell.is-embed { grid-column: span 2; }
+.tiles.size-mini > .tile-cell.is-embed { grid-column: span 3; }
+.tiles > .tile-cell.is-embed.span-3 { grid-column: 1 / -1; }
+.tiles > .tile-cell.is-embed.span-big { grid-column: span 2; grid-row: span 2; }
+@container (max-width: 680px) { .tiles > .tile-cell.is-embed, .tiles > .tile-cell.span-2, .tiles > .tile-cell.span-big, .tiles.size-mini > .tile-cell.is-embed { grid-column: 1 / -1; } }
+.tile-embed .embed-box { width: 100%; }
+.tile-embed .play-btn { font-size: 1rem; }
+
+/* Full page embed scrolls like Google Sites: the app is one full screen tall under the header,
+   and the page scrolls so the header can slide away and the app gets the whole screen */
+body.is-fullpage .topbar, body.is-fullpage .mainnav, body.is-fullpage .adminbar { position: relative; top: auto; }
+
+/* the tool pill stays navy in dark mode too (it used the ink color, which turns light in dark mode) */
+.fp-tools { background: rgba(19, 40, 63, .94); color: #fff; border: 1px solid rgba(255,255,255,.16); }

@@ -191,6 +191,7 @@ Websites, games, apps and embed codes **fill the whole page** under your menu by
 - **Interactive tiles:** games, apps and websites open full page; videos play on the tile. Pick *Play it on the tile* to keep a game small on the page.
 - **Resources:** *Automatic* = full page. Pick *Inside the page with a title bar* to show the description and ratings around it.
 - A big round pill in the bottom-left corner gives **Back**, **Full screen** and **New tab**.
+- The app is one full screen tall under the header, and the page scrolls (like Google Sites): scroll down and the header slides away so the app fills the whole screen.
 - Sites that refuse to be shown inside other pages still open in a new tab.
 
 ### Two views: Standard and Easy view
@@ -249,7 +250,7 @@ Open **Admin › Accounts & safety › Is the site working?** (under More option
 5. Every visible resource has a link, and **Check all links** shows nothing red.
 6. AI (optional): key saved, **Test the AI** answers.
 7. The site opens from `https://…github.io/…` and the **Install** button appears (offline files active after one reload).
-8. The website and backend versions match (both 2.5.x). After every website upload, bump `VERSION` in `sw.js`; after every `Code.gs` change, deploy a **New version**.
+8. The website and backend versions match (both 2.6.x). After every website upload, bump `VERSION` in `sw.js`; after every `Code.gs` change, deploy a **New version**.
 9. Try it on a phone at the biggest text size, and once as a teacher who is not logged in.
 
 When a new version is uploaded, teachers who have the site open see **“A new version of LRMS-HIVE is ready — Refresh”** instead of being interrupted.
@@ -257,6 +258,10 @@ When a new version is uploaded, teachers who have the site open see **“A new v
 ## Updating the website later
 Upload changed files to GitHub. Then open `sw.js` and change `VERSION` (e.g. `hive-v1.0.1`) so installed apps pick up the new files.
 If you change `Code.gs`, use **Deploy › Manage deployments › Edit (pencil) › Version: New version › Deploy** — the URL stays the same.
+
+**Video players on tiles (v2.6):** a video or game that plays on a tile is at least two tiles wide (three with Mini tiles), and the whole row on phones and narrow screens. For the biggest player choose **Tile size › Full width**. The shape (16:9, 4:3 …) is kept.
+
+**Upgrading to v2.6:** upload all the website files and paste the new `Code.gs` (version number only), then deploy a **New version** (Manage deployments › Edit).
 
 **Upgrading to v2.5:** upload all the website files (index.html changed too) and paste the new `Code.gs` (version number only), then deploy a **New version** (Manage deployments › Edit).
 
