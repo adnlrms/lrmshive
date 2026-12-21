@@ -31,6 +31,39 @@
   function input(name, val, attrs) { return '<input name="' + name + '" value="' + esc(val == null ? "" : val) + '" ' + (attrs || "") + ">"; }
   function area(name, val, attrs) { return '<textarea name="' + name + '" ' + (attrs || "") + ">" + esc(val == null ? "" : val) + "</textarea>"; }
   function toggle(name, on, label) { return '<label class="toggle"><input type="checkbox" name="' + name + '"' + (on ? " checked" : "") + "> " + label + "</label>"; }
+  /**
+   * Forms show only what is needed every time; the rest folds into "More options".
+   * items: field names (their .field / .toggle wrapper moves) or "@selector" for a whole block.
+   * Nothing is removed, so saving works exactly the same. The fold's title says which options are set.
+   */
+  var FOLD_SKIP = { type: 1, display: 1, aspect: 1, level: 1, repeat: 1, span: 1, layout: 1, sort: 1, color: 1, icon: 1, category: 1, tag: 1, linkText: 1 };
+  function foldFields(f, items, title) {
+    var body = $(".modal-body", f) || f, d = document.createElement("details");
+    d.className = "adv adv-fields form-more"; d.innerHTML = "<summary><span>" + esc(title || "More options") + '</span><small data-moreinfo>optional</small></summary><div class="adv-body"></div>';
+    var inner = $(".adv-body", d), moved = [];
+    items.forEach(function (it) {
+      var el;
+      if (it.charAt(0) === "@") el = $(it.slice(1), f);
+      else if (it.charAt(0) === "^") { var hit = $(it.slice(1), f); el = hit && hit.closest(".field"); }
+      else { var c = f.querySelector('[name="' + it + '"]'); el = c && (c.closest(".field, label.toggle, [data-fold]") || c); }
+      if (el && !el.closest("details.form-more") && moved.indexOf(el) < 0) { inner.appendChild(el); moved.push(el); }
+    });
+    if (!moved.length) return null;
+    body.appendChild(d);
+    function nameOf(c) { var w = c.closest(".field"); var sp = w && $("span", w); var t = sp ? sp.textContent : (c.closest("label.toggle") || {}).textContent || c.name; return String(t).replace(/\(optional\)/i, "").replace(/[…:].*$/, "").trim(); }
+    function info() {
+      var set = [];
+      $$("input[name], select[name], textarea[name]", inner).forEach(function (c) {
+        if (c.type === "hidden" || c.type === "file" || FOLD_SKIP[c.name] || /__data$/.test(c.name)) return;
+        var on = c.type === "checkbox" ? (c.name === "visible" ? !c.checked : c.checked) : c.tagName === "SELECT" ? c.selectedIndex > 0 : !!String(c.value).trim();
+        if (on) { var n = nameOf(c); if (n && set.indexOf(n) < 0) set.push(n); }
+      });
+      $("[data-moreinfo]", d).textContent = set.length ? set.length + " set: " + set.slice(0, 3).join(", ") + (set.length > 3 ? "…" : "") : "optional — rarely needed";
+    }
+    info(); inner.addEventListener("input", info); inner.addEventListener("change", info);
+    if (showAll()) d.open = true;
+    return d;
+  }
   function sortedKids(pid) { return (st.data.sections || []).filter(function (s) { return (s.parentId || "") === (pid || ""); }).sort(function (a, b) { return (+a.order || 0) - (+b.order || 0); }); }
   /** admin-made tabs can hold their own tiles: parentId "tab:<id>" */
   function tabPlaceOptions(sel, excludeId) {
@@ -61,23 +94,53 @@
       '<div class="modal-body">' + o.body + '</div><div class="modal-foot">' + (o.foot || "") + "</div></form>";
     document.body.appendChild(wrap);
     document.body.classList.add("locked");
-    var form = $("form", wrap);
+    var form = $("form", wrap), dirty = false;
+    // forms that change things warn before closing with unsaved changes (Cancel, Close, Esc or a click outside)
+    if (o.guard !== false) { form.addEventListener("input", function (e) { if (e.isTrusted) dirty = true; }); form.addEventListener("change", function (e) { if (e.isTrusted && !e.target.closest("[data-noguard]")) dirty = true; }); }
+    function askClose() {
+      if (!dirty || wrap._closing) return close();
+      var bar = $(".unsaved-bar", form); if (bar) { bar.classList.remove("shake"); void bar.offsetWidth; bar.classList.add("shake"); return; }
+      bar = document.createElement("div"); bar.className = "unsaved-bar"; bar.setAttribute("role", "alertdialog");
+      bar.innerHTML = '<span><b>You have changes that are not saved.</b> Leave without saving?</span><button type="button" class="btn btn-sm" data-keep>Keep editing</button><button type="button" class="btn btn-sm btn-danger" data-discard>Discard changes</button>';
+      $(".modal-foot", form).prepend(bar);
+      $("[data-keep]", bar).onclick = function () { bar.remove(); };
+      $("[data-discard]", bar).onclick = function () { dirty = false; close(); };
+      $("[data-keep]", bar).focus();
+    }
     function close() {
       document.removeEventListener("keydown", onKey);
       if (wrap._closing) return; wrap._closing = true;
       H.leave(wrap, 170, function () { wrap.remove(); if (!document.querySelector(".modal-backdrop") && !$(".admin") && $("#viewer").hidden && $("#search").hidden) document.body.classList.remove("locked"); });
     }
-    function onKey(e) { if (e.key === "Escape") close(); }
+    function onKey(e) { if (e.key === "Escape" && wrap === $$(".modal-backdrop").pop()) askClose(); }
     document.addEventListener("keydown", onKey);
-    wrap.addEventListener("click", function (e) { if (e.target === wrap || e.target.closest("[data-close]")) close(); });
+    wrap.addEventListener("click", function (e) { if (e.target === wrap || e.target.closest("[data-close]")) askClose(); });
     form.addEventListener("submit", function (e) { e.preventDefault(); if (o.onSubmit) o.onSubmit(form, close, e.submitter); });
     if (o.onMount) o.onMount(form, close);
     var first = $("input:not([type=hidden]):not([type=checkbox]), textarea", form); if (first) setTimeout(function () { if (!form.contains(document.activeElement)) first.focus(); }, 30);
-    return { el: wrap, form: form, close: close };
+    return { el: wrap, form: form, close: close, clean: function () { dirty = false; } };
+  }
+  /** after a delete: an "Undo" button for a few seconds that puts the item back exactly as it was */
+  var UNDO = { resource: ["admin.saveResource", "resource", "resources"], news: ["admin.saveNews", "news", "news"], event: ["admin.saveEvent", "event", "events"],
+    school: ["admin.saveSchool", "school", "schools"], district: ["admin.saveDistrict", "district", "districts"], announcement: ["admin.saveAnnouncement", "announcement", "announcements"] };
+  function offerUndo(kind, obj, msg) {
+    var u = UNDO[kind], old = $(".undo-bar"); if (old) old.remove();
+    var bar = document.createElement("div"); bar.className = "undo-bar"; bar.setAttribute("role", "status");
+    bar.innerHTML = "<span>" + esc(msg) + '</span><button type="button" class="btn btn-sm btn-honey">Undo</button>';
+    document.body.appendChild(bar);
+    var t = setTimeout(function () { H.leave(bar, 200, function () { bar.remove(); }); }, 9000);
+    $("button", bar).onclick = function () {
+      clearTimeout(t); var btn = this; busy(btn, true);
+      var payload = {}; payload[u[1]] = Object.assign({}, obj);
+      API.call(u[0], payload).then(function (j) {
+        bar.remove(); H.patch(function (d) { d[u[2]] = (d[u[2]] || []).filter(function (x) { return x.id !== obj.id; }).concat([j[u[1]] || obj]); });
+        refreshPanel(); H.toast("Brought back.");
+      }).catch(function (er) { busy(btn, false); fail(er); });
+    };
   }
   function confirmBox(title, text, okLabel) {
     return new Promise(function (resolve) {
-      var m = modal({ title: title, body: "<p>" + text + "</p>", foot: '<button type="button" class="btn grow" data-close>Cancel</button><button class="btn btn-danger" type="submit">' + esc(okLabel || "Delete") + "</button>",
+      var m = modal({ guard: false, title: title, body: "<p>" + text + "</p>", foot: '<button type="button" class="btn grow" data-close>Cancel</button><button class="btn btn-danger" type="submit">' + esc(okLabel || "Delete") + "</button>",
         onSubmit: function (f, close) { close(); resolve(true); } });
       m.el.addEventListener("click", function (e) { if (e.target.closest("[data-close]") || e.target === m.el) resolve(false); });
     });
@@ -87,19 +150,32 @@
   function loginModal() {
     if (window.top !== window.self) { H.toast("For safety, admin login only works when LRMS-HIVE is opened directly — not inside another page.", "err"); try { window.open(location.href, "_blank", "noopener"); } catch (e) {} return; }
     modal({
+      guard: false,
       title: "Admin login",
-      body: (API.demo ? '<p class="link-check warn">Demo mode: no backend connected. Use any username and the password <b>demo</b>.</p>' : "") +
+      body: (API.demo ? '<p class="link-check warn">Practice (demo) mode: use any username and the password <b>demo</b>.</p>' : "") +
         field("Username", input("username", "", 'autocomplete="username" required')) +
         field("Password", input("password", "", 'type="password" autocomplete="current-password" required')) +
-        '<p class="form-error" data-err></p>',
+        '<label class="toggle showpw"><input type="checkbox" data-showpw data-noguard> Show password</label>' +
+        '<p class="form-error" data-err role="alert"></p><p class="help">Forgot your password? Ask the site owner to reset it in <i>Accounts &amp; safety</i>. The owner can reset theirs from the Google Sheet (Apps Script › <code>resetAdminPassword</code>).</p>',
+      onMount: function (f) {
+        $("[data-showpw]", f).onchange = function (e) { f.password.type = e.target.checked ? "text" : "password"; };
+        f.addEventListener("input", function () { $("[data-err]", f).textContent = ""; });
+      },
       foot: '<button class="btn btn-honey btn-xl" type="submit">Log in</button>',
       onSubmit: function (f, close, btn) {
         var v = formVals(f);
         if (!v.username || !v.password) { $("[data-err]", f).textContent = "Enter your username and password."; return; }
         busy(btn, true, "Checking…");
         API.login(v.username, v.password).then(function (u) {
-          close(); H.setEditing(true); H.toast("Welcome, " + (u.displayName || u.username) + ". Tap the honey pencil on any tile to edit it.");
-        }).catch(function (err) { busy(btn, false); $("[data-err]", f).textContent = err.message; });
+          close(); H.setEditing(true); H.toast("Welcome, " + (u.displayName || u.username) + ". Tap the pencil on any tile to edit it.");
+        }).catch(function (err) {
+          busy(btn, false);
+          var msg = String(err && err.message || err);
+          if (/too many|paused/i.test(msg)) { /* keep the waiting message as it is */ }
+          else if (/wrong|incorrect|invalid|not found/i.test(msg)) msg = "That username or password is not right. Check Caps Lock and try again.";
+          else if (/fetch|network|timeout|too long/i.test(msg)) msg = "Could not reach the server. Check the internet connection and try again.";
+          $("[data-err]", f).textContent = msg;
+        });
       }
     });
   }
@@ -297,7 +373,7 @@
   function navToSave(list) {
     return list.map(function (t) {
       return t.builtin ? { id: t.id, builtin: true, label: t.label, icon: t.icon, visible: t.id === "home" ? true : t.visible !== false }
-        : { id: t.id, label: t.label, icon: t.icon || "file", type: t.type || "page", title: t.title || "", subtitle: t.subtitle || "", body: t.body || "", url: t.url || "", aspect: t.aspect || "16:9", sectionId: t.sectionId || "", visible: t.visible !== false };
+        : { id: t.id, label: t.label, icon: t.icon || "file", type: t.type || "page", title: t.title || "", subtitle: t.subtitle || "", body: t.body || "", url: t.url || "", newTab: !!t.newTab, fullPage: !!t.fullPage, aspect: t.aspect || "16:9", sectionId: t.sectionId || "", visible: t.visible !== false };
     });
   }
   function saveNav(list, btn, msg) { return saveSettings({ navItems: navToSave(list) }, btn, msg || "Menu saved."); }
@@ -306,21 +382,23 @@
     var BI = { home: "#/", events: "#/events", news: "#/news", map: "#/map", about: "#/about" };
     var icons = Object.keys(window.HIVE_ICONS).filter(function (k) { return ["edit", "plus", "trash", "up", "down", "copy", "share", "download", "search"].indexOf(k) < 0; })
       .map(function (k) { return '<button type="button" class="icon-pick' + ((t.icon || "file") === k ? " on" : "") + '" data-icon="' + k + '" title="' + k + '">' + icon(k) + "</button>"; }).join("");
-    var body = field("Tab name (shown in the menu)", input("label", t.label, 'required maxlength="24" placeholder="e.g. ALS, Guidelines, Library Hub"'), "Keep it short — one or two words fit best on phones.") +
+    var body = field("Tab name", input("label", t.label, 'required maxlength="24" placeholder="e.g. ALS, Guidelines, Library Hub"'), "Keep it short — one or two words fit best on phones.") +
       '<div class="field"><span>Icon</span><div class="icon-grid">' + icons + '</div><input type="hidden" name="icon" value="' + esc(t.icon || "file") + '"></div>';
-    if (t.builtin) body += '<p class="help">This is a built-in tab (' + esc(BI[t.id]) + "). You can rename it, change its icon" + (t.id === "home" ? "" : " or hide it") + ".</p>" + (t.id === "home" ? "" : toggle("visible", t.visible !== false, "Show this tab in the menu"));
+    if (t.builtin) body += '<p class="help">This is a built-in tab. You can rename it, change its icon' + (t.id === "home" ? "" : " or hide it") + ".</p>" + (t.id === "home" ? "" : toggle("visible", t.visible !== false, "Show this tab in the menu"));
     else body +=
-      field("What the tab opens", '<select name="type">' + opt("page", "A new page (its own text, tiles and resources)", t.type) + opt("section", "An existing folder of tiles", t.type) + opt("link", "A website (opens in a new tab)", t.type) + "</select>") +
-      '<div data-t="page">' + field("Page heading", input("title", t.title, 'maxlength="80" placeholder="Same as the tab name if empty"')) + field("Short line under the heading", input("subtitle", t.subtitle, 'maxlength="140"')) +
+      field("What the tab opens", '<select name="type">' + opt("page", "A new page (text, tiles and resources)", t.type) + opt("section", "A folder I already made", t.type) + opt("link", "A website (shown inside the page)", t.type) + "</select>") +
+      '<div data-t="page">' + field("Page heading", input("title", t.title, 'maxlength="80" placeholder="Same as the tab name if empty"')) + field("Subtitle", input("subtitle", t.subtitle, 'maxlength="140"')) +
         field("Page text (optional)", area("body", t.body, 'rows="4" placeholder="Introduce the page. Leave a blank line between paragraphs."')) +
-        field("Show something on the page (optional)", area("url_page", t.type === "page" ? t.url : "", 'rows="2" placeholder="A link or embed code — a Google Site, Slides, video, form, or one of your systems"'), "After saving, open the tab and use <b>Add a tile here</b> (editing mode) to give the page its own tiles, folders and resources.") + "</div>" +
+        field("Show a website or video on the page (optional)", area("url_page", t.type === "page" ? t.url : "", 'rows="2" placeholder="A link or embed code — a Google Site, Slides, video, form, or one of your systems"'), "After saving, open the tab and use <b>Add a tile here</b> (editing mode) to give the page its own tiles, folders and resources.") + toggle("fullPage_page", t.type === "page" && !!t.fullPage, "Full page embed — show only this website or app, filling the whole page (like Google Sites)") + "</div>" +
       '<div data-t="section">' + field("Folder", '<select name="sectionId">' + sectionOptions(t.sectionId || "") + "</select>", "The tab opens this folder. Tip: hide the folder's tile on Home if it should only appear as a tab.") + "</div>" +
-      '<div data-t="link">' + field("Website link", input("url_link", t.type === "link" ? t.url : "", 'placeholder="https://…"')) + "</div>" +
+      '<div data-t="link">' + field("Website link", input("url_link", t.type === "link" ? t.url : "", 'placeholder="https://…"'), "The site opens <b>inside LRMS-HIVE</b> under your menu, like a Google Sites page.") +
+        field("How it shows", '<select name="tab_open">' + opt("fullpage", "Full page embed — the site fills the whole page, edge to edge (like Google Sites)", t.newTab ? "newtab" : t.fullPage ? "fullpage" : "bar") + opt("bar", "Inside the page with a title bar (Back, Full screen, New tab)", t.newTab ? "newtab" : t.fullPage ? "fullpage" : "bar") + opt("newtab", "Open it in a new browser tab instead", t.newTab ? "newtab" : t.fullPage ? "fullpage" : "bar") + "</select>") + "</div>" +
       toggle("visible", t.visible !== false, "Show this tab in the menu");
     modal({
       title: isNew ? "Add a menu tab" : "Edit tab: " + (t.label || ""), body: body,
       foot: (!isNew && !t.builtin ? '<button type="button" class="btn btn-danger" data-del>' + icon("trash") + " Delete tab</button>" : "") + '<span class="grow"></span><button type="button" class="btn" data-close>Cancel</button><button class="btn btn-honey" type="submit">' + (isNew ? "Add tab" : "Save tab") + "</button>",
       onMount: function (f, close) {
+        foldFields(f, ["^.icon-grid"].concat(t.builtin ? [] : ["visible"]), "More options (icon, show in menu)");
         function show() { if (!f.type) return; $$("[data-t]", f).forEach(function (d) { d.hidden = d.getAttribute("data-t") !== f.type.value; }); }
         if (f.type) { f.type.onchange = show; show(); }
         f.addEventListener("click", function (e) { var i = e.target.closest("[data-icon]"); if (i) { f.icon.value = i.dataset.icon; $$(".icon-pick", f).forEach(function (b) { b.classList.toggle("on", b === i); }); } });
@@ -344,6 +422,8 @@
           tab.type = v.type; tab.title = v.title || ""; tab.subtitle = v.subtitle || ""; tab.body = v.type === "page" ? v.body || "" : ""; tab.sectionId = v.type === "section" ? v.sectionId || "" : "";
           if (v.type !== "page") { tab.title = ""; tab.subtitle = ""; }
           tab.url = v.type === "link" ? (v.url_link || "").trim() : v.type === "page" ? (v.url_page || "").trim() : "";
+          tab.newTab = v.type === "link" && v.tab_open === "newtab";
+          tab.fullPage = (v.type === "link" && v.tab_open === "fullpage") || (v.type === "page" && !!v.fullPage_page && !!tab.url);
           if (tab.type === "link" && !/^https?:\/\//i.test(tab.url)) return H.toast("Paste a website link that starts with https://", "err");
           if (tab.type === "section" && !tab.sectionId) return H.toast("Choose a folder for this tab.", "err");
           if (tab.url && !H.safeUrl(H.Media.srcFromCode(tab.url))) return H.toast("That link is not allowed.", "err");
@@ -367,36 +447,40 @@
       .map(function (k) { return '<button type="button" class="icon-pick' + (s.icon === k ? " on" : "") + '" data-icon="' + k + '" title="' + k + '">' + icon(k) + "</button>"; }).join("");
     var m = modal({
       title: isNew ? "Add a tile" : "Edit tile",
-      body: '<div class="field"><span>Kind of tile</span><div class="kind-picker">' + KINDS.map(function (k) { return '<button type="button" class="kind-opt' + (s.kind === k[0] ? " on" : "") + '" data-kind="' + k[0] + '">' + icon(k[3]) + "<b>" + k[1] + "</b><small>" + k[2] + "</small></button>"; }).join("") + '</div><input type="hidden" name="kind" value="' + esc(s.kind) + '"></div>' +
+      body: '<div class="field"><span>What kind of tile?</span><div class="kind-picker">' + KINDS.map(function (k) { return '<button type="button" class="kind-opt' + (s.kind === k[0] ? " on" : "") + '" data-kind="' + k[0] + '">' + icon(k[3]) + "<b>" + k[1] + "</b><small>" + k[2] + "</small></button>"; }).join("") + '</div><input type="hidden" name="kind" value="' + esc(s.kind) + '"></div>' +
         '<div class="preview-tile" data-preview></div>' +
-        field("Tile name", input("title", s.title, 'required maxlength="60" placeholder="e.g. MATATAG Resources"')) +
+        field('Tile name <em class="req">required</em>', input("title", s.title, 'required maxlength="60" placeholder="e.g. MATATAG Resources"')) +
         field("Short description", input("subtitle", s.subtitle, 'maxlength="120" placeholder="One line that tells teachers what is inside"')) +
-        '<div data-k="link">' + field("Where it goes", input("url_link", s.kind === "link" ? s.url : "", 'placeholder="https://… or pick a page below"') + '<select data-quick style="margin-top:.4rem">' + pageOptions() + "</select>", "A website opens in a new tab; a page of this site opens here.") + "</div>" +
+        '<div data-k="link">' + field("Where it goes", input("url_link", s.kind === "link" ? s.url : "", 'placeholder="https://… or pick a page below"') + '<select data-quick style="margin-top:.4rem">' + pageOptions() + "</select>", "A website opens <b>inside LRMS-HIVE</b>, filling the page like Google Sites (sites that refuse this open in a new tab).") + field("How it shows", '<select name="link_open">' + opt("", "Inside the page with a title bar (Back, Full screen, New tab)", s.kind === "link" ? s.body || "" : "") + opt("fullpage", "Full page embed — the site fills the whole page, edge to edge (like Google Sites)", s.kind === "link" ? s.body || "" : "") + opt("newtab", "Open it in a new browser tab instead", s.kind === "link" ? s.body || "" : "") + "</select>") + "</div>" +
         '<div data-k="embed video">' + field("Link or embed code", area("url_embed", (s.kind === "embed" || s.kind === "video") ? s.url : "", 'rows="3" placeholder="Paste a link (YouTube, Vimeo, Scratch, Wordwall, Genially, PhET, Canva, Google Slides…) or the &lt;iframe&gt; embed code the site gives you"'), "Teachers tap Play to start it right on the tile.") +
-          field("Shape of the player", '<select name="aspect">' + ASPECTS.map(function (a) { return opt(a[0], a[1], s.body || ""); }).join("") + "</select>") + '<div class="link-check" data-check></div></div>' +
+          field("How it shows", '<select name="aspect">' + opt("fullpage", "Full page embed — the tile opens the app filling the whole page (like Google Sites)", s.body || "") + ASPECTS.map(function (a) { return opt(a[0], "On the tile: " + a[1].charAt(0).toLowerCase() + a[1].slice(1), s.body || ""); }).join("") + "</select>", "<b>Full page embed</b> makes a tile that opens the app edge to edge under your menu. The other choices play it right on the tile.") + '<div class="link-check" data-check></div></div>' +
         '<div data-k="text">' + field("Message", area("body_text", s.kind === "text" ? s.body : "", 'rows="4" placeholder="Write the note here. Leave a blank line between paragraphs."')) + field("Button link (optional)", input("url_text", s.kind === "text" ? s.url : "", 'placeholder="https://…"')) + "</div>" +
         '<div data-k="image">' + field("Link when tapped (optional)", input("url_image", s.kind === "image" ? s.url : "", 'placeholder="https://… or #/about"')) + "</div>" +
-        '<div data-k="widget">' + field("Widget", '<select name="widget">' + [["clock", "Clock and date"], ["visitors", "Visitor count"], ["news", "Latest news headlines (not shown on Home)"], ["events", "Upcoming events (not shown on Home)"], ["map", "Library map summary"], ["facebook", "Facebook page feed"], ["search", "Search button"], ["assistant", "Ask the assistant"], ["about", "Meet the team"]].map(function (w) { return opt(w[0], w[1], s.kind === "widget" ? s.url : "clock"); }).join("") + "</select>") + "</div>" +
+        '<div data-k="widget">' + field("Widget", '<select name="widget">' + [["clock", "Clock and date"], ["visitors", "Visitor count"], ["news", "News headlines (inside folders only)"], ["events", "Upcoming events (inside folders only)"], ["map", "Library map summary"], ["facebook", "Facebook page feed"], ["search", "Search button"], ["assistant", "Ask the assistant"], ["about", "Meet the team"]].map(function (w) { return opt(w[0], w[1], s.kind === "widget" ? s.url : "clock"); }).join("") + "</select>") + "</div>" +
         '<div class="grid2">' + field("Place this tile in", '<select name="parentId">' + opt("", "Home page", s.parentId || "") + tabPlaceOptions(s.parentId || "", s.id) + sectionOptions(s.parentId || "", s.id) + "</select>") +
-          field("Group (heading it appears under)", '<select name="group">' + groupOptions(s.group || "") + "</select>") + "</div>" +
-        field("Tile size", '<select name="span">' + opt("1", "Normal", s.span) + opt("2", "Wide (2 columns)", s.span) + opt("3", "Full width", s.span) + opt("tall", "Tall", s.span) + opt("big", "Big (2×2)", s.span) + "</select>") +
-        '<div class="field"><span>Color</span><div class="swatches">' + tones + '</div><div class="color-row"><label class="toggle" style="min-height:0"><input type="checkbox" data-usecustom' + (s.customColor ? " checked" : "") + '> Use my own color</label><input type="color" name="customColor" value="' + esc(s.customColor || "#13857F") + '"></div><input type="hidden" name="color" value="' + esc(s.color || "honey") + '"></div>' +
+          field("Heading it appears under", '<select name="group">' + groupOptions(s.group || "") + "</select>") + "</div>" +
+        field("Tile size", '<select name="span">' + opt("1", "Normal", s.span) + opt("2", "Wide (2 columns)", s.span) + opt("3", "Full width", s.span) + opt("tall", "Tall", s.span) + opt("big", "Extra big (2×2)", s.span) + "</select>") +
+        '<div class="field"><span>Color</span><div class="swatches">' + tones + '</div><div class="color-row"><label class="toggle" style="min-height:0"><input type="checkbox" data-usecustom' + (s.customColor ? " checked" : "") + '> Pick my own color</label><input type="color" name="customColor" value="' + esc(s.customColor || "#13857F") + '"></div><input type="hidden" name="color" value="' + esc(s.color || "honey") + '"></div>' +
         '<div class="field"><span>Icon</span><div class="icon-grid">' + icons + '</div><input type="hidden" name="icon" value="' + esc(s.icon || "folder") + '"></div>' +
         imagePick("bgImage", s.bgImage, "Background picture (optional)", "For Picture tiles this is the picture. For others it sits behind the text.") +
-        '<div data-k="section"><div class="grid2">' + field("How items are shown", '<select name="layout">' + opt("auto", "Automatic", s.layout) + opt("list", "List (big rows)", s.layout) + opt("compact", "Compact list (small rows)", s.layout) + opt("shelf", "Bookshelf (covers)", s.layout) + opt("apps", "App launcher (systems & tools)", s.layout) + "</select>") +
-          field("Sort the resources inside", '<select name="sort">' + opt("manual", "My own order (drag to arrange)", s.sort) + opt("az", "A to Z", s.sort) + opt("za", "Z to A", s.sort) + opt("newest", "Newest first", s.sort) + opt("views", "Most opened first", s.sort) + opt("grade", "By grade and quarter", s.sort) + "</select>") + "</div></div>" +
-        '<div class="grid2">' + field("Position", input("order", s.order || "", 'type="number" min="1"'), "Or drag tiles on the page to arrange.") + '<div class="field"><span>&nbsp;</span>' + toggle("visible", notFalse(s.visible), "Show this tile to teachers") + "</div></div>",
+        '<div data-k="section"><div class="grid2">' + field("Layout inside this folder", '<select name="layout">' + opt("auto", "Automatic", s.layout) + opt("list", "List (big rows)", s.layout) + opt("compact", "Compact list (small rows)", s.layout) + opt("shelf", "Bookshelf (covers)", s.layout) + opt("apps", "App launcher (systems & tools)", s.layout) + "</select>") +
+          field("Order inside this folder", '<select name="sort">' + opt("manual", "My own order (drag to arrange)", s.sort) + opt("az", "A to Z", s.sort) + opt("za", "Z to A", s.sort) + opt("newest", "Newest first", s.sort) + opt("views", "Most opened first", s.sort) + opt("grade", "By grade and quarter", s.sort) + "</select>") + "</div></div>" +
+        '<div class="grid2">' + field("Order number (optional)", input("order", s.order || "", 'type="number" min="1"'), "Easier: drag tiles on the page.") + '<div class="field"><span>&nbsp;</span>' + toggle("visible", notFalse(s.visible), "Show this tile to teachers") + "</div></div>",
       foot: (isNew ? "" : '<button type="button" class="btn btn-danger" data-del>' + icon("trash") + " Delete</button>") + '<span class="grow"></span><button type="button" class="btn" data-close>Cancel</button><button class="btn btn-honey" type="submit">' + (isNew ? "Add tile" : "Save tile") + "</button>",
       onMount: function (f) {
+        var more = foldFields(f, ["subtitle", "group", "span", "^[data-tone]", "^[data-icon]", "bgImage", "@[data-k=\"section\"]", "order", "visible"], "More options (look, heading, size, order)");
+        var picField = f.querySelector('[name="bgImage"]').closest(".field");
         function vals() {
           var v = formVals(f), useC = $("[data-usecustom]", f).checked;
           return { kind: v.kind, title: v.title, subtitle: v.subtitle, icon: v.icon, color: v.color, customColor: useC ? v.customColor : "", span: v.span,
             bgImage: v.bgImage__data || v.bgImage, url: v.kind === "link" ? v.url_link : v.kind === "embed" || v.kind === "video" ? v.url_embed : v.kind === "text" ? v.url_text : v.kind === "image" ? v.url_image : v.kind === "widget" ? v.widget : "",
-            body: v.kind === "text" ? v.body_text : v.kind === "embed" || v.kind === "video" ? v.aspect : "" };
+            body: v.kind === "text" ? v.body_text : v.kind === "embed" || v.kind === "video" ? v.aspect : v.kind === "link" ? v.link_open || "" : "" };
         }
         function show() {
           var k = f.kind.value;
           $$("[data-k]", f).forEach(function (el) { el.hidden = el.dataset.k.split(" ").indexOf(k) < 0; });
+          // a Picture tile's picture is its main content, so it leaves "More options"
+          if (more && picField) { var imgBlock = $('[data-k="image"]', f); if (k === "image") { if (picField.parentNode !== imgBlock) imgBlock.insertBefore(picField, imgBlock.firstChild); } else if (!more.contains(picField)) $(".adv-body", more).appendChild(picField); }
           var v = vals(), c = $("[data-check]", f);
           if (c) { var d = describeLink(v.url); c.className = "link-check " + d.cls; c.textContent = (k === "embed" || k === "video") ? d.text : ""; }
           var t = Object.assign({}, s, v, { id: s.id || "preview", visible: true });
@@ -446,13 +530,17 @@
       onSubmit: function (f, close, btn) {
         var v = formVals(f);
         if (!v.title) { H.toast("Please give the tile a name.", "err"); f.title.focus(); return; }
+        var need = { link: [!String(v.url_link || "").trim(), "Paste where the tile goes (a link), or pick a page.", "url_link"], embed: [!String(v.url_embed || "").trim(), "Paste the link or embed code.", "url_embed"],
+          video: [!String(v.url_embed || "").trim(), "Paste the video link.", "url_embed"], text: [!String(v.body_text || "").trim(), "Write the message for the tile.", "body_text"],
+          image: [!(v.bgImage || v.bgImage__data), "Choose the picture for this tile.", "bgImage"] }[v.kind];
+        if (need && need[0]) { H.toast(need[1], "err"); var nf = f.querySelector('[name="' + need[2] + '"]'); if (nf) nf.focus(); return; }
         if (v.group === "__new") v.group = "";
         var useC = $("[data-usecustom]", f).checked;
         var sec = Object.assign({}, isNew ? {} : s, {
           kind: v.kind, title: v.title, subtitle: v.subtitle, parentId: v.parentId, group: v.group, span: v.span, icon: v.icon, color: v.color,
           customColor: useC ? v.customColor : "", bgImage: imgVal(v, "bgImage"), layout: v.layout, sort: v.sort, visible: v.visible, order: v.order,
           url: v.kind === "link" ? v.url_link : v.kind === "embed" || v.kind === "video" ? H.Media.srcFromCode(v.url_embed) : v.kind === "text" ? v.url_text : v.kind === "image" ? v.url_image : v.kind === "widget" ? v.widget : "",
-          body: v.kind === "text" ? v.body_text : v.kind === "embed" || v.kind === "video" ? v.aspect : ""
+          body: v.kind === "text" ? v.body_text : v.kind === "embed" || v.kind === "video" ? v.aspect : v.kind === "link" ? v.link_open || "" : ""
         });
         if (!sec.order) sec.order = sortedKids(sec.parentId).length + 1;
         sec.order = +sec.order;
@@ -482,46 +570,69 @@
     var types = Object.keys(H.TYPES).map(function (k) { return opt(k, H.TYPES[k].label, r.type || "link"); }).join("");
     var m = modal({
       title: isNew ? "Add a resource" : "Edit resource",
-      body: field("Title", input("title", r.title, 'required maxlength="140" placeholder="e.g. Grade 5 Science Q1 Lesson Exemplar"')) +
-        '<div class="grid2">' + field("Put it in", '<select name="sectionId" required>' + sectionOptions(r.sectionId) + "</select>") +
-        field("Kind of resource", '<select name="type">' + types + "</select>") + "</div>" +
-        field("Link or embed code", area("url", r.url, 'rows="2" placeholder="https://drive.google.com/file/d/… — or a YouTube/Vimeo/Scratch/Wordwall link — or paste an &lt;iframe&gt; embed code"')) +
-        '<div class="link-check" data-check></div>' +
-        '<div class="add-row" style="margin:.2rem 0 0;align-items:center"><button type="button" class="btn btn-sm" data-testlink>' + icon("check") + ' Test this link</button><span class="help" data-testout>' + (r.linkStatus ? "Last check: " + esc(linkWord(r.linkStatus, r.embedOk)) : "Checks that the link opens for teachers and whether it can be shown inside LRMS-HIVE.") + "</span></div>" +
-        '<p class="help" data-gashint hidden>This is an Apps Script web app. To show it inside LRMS-HIVE, its <code>doGet</code> must return <code>HtmlService…setXFrameOptionsMode(HtmlService.XFrameOptionsMode.ALLOWALL)</code> and be deployed with access “Anyone”. Otherwise choose “Open directly in a new tab”.</p>' +
-        '<div class="drop"><p class="help">…or upload a file to the LRMS Drive storage folder (up to 25 MB)</p><input type="file" data-file hidden><button type="button" class="btn btn-sm" data-pick>' + icon("download", "rot180") + " Choose a file to upload</button></div>" +
-        '<div class="grid2">' + field("How teachers see it", '<select name="display">' + opt("auto", "Automatic — opens filling the whole window (recommended)", r.display || "auto") + opt("viewer", "Open in a box with details", r.display) + opt("inline", "Show on the page — play/use it right there", r.display) + opt("flipbook", "Flipbook (for storybook PDFs)", r.display) + opt("newtab", "Open directly in a new tab (systems with logins)", r.display) + "</select>", "<b>Automatic</b>: websites, games and embeds open filling the whole window (like Google Sites); videos play right on the page. <b>Show on the page</b> puts it inside the folder page. <b>Open directly</b> is for your own systems that need sign-in, camera or downloads.") +
-          field("Shape of the player", '<select name="aspect">' + ASPECTS.map(function (a) { return opt(a[0], a[1], r.aspect || ""); }).join("") + "</select>") + "</div>" +
+      body: field('Title <em class="req">required</em>', input("title", r.title, 'required maxlength="140" placeholder="e.g. Grade 5 Science Q1 Lesson Exemplar"')) +
+        '<div class="grid2">' + field("Put it in this folder", '<select name="sectionId" required>' + sectionOptions(r.sectionId) + "</select>") +
+        field("Type (detected from the link)", '<select name="type">' + types + "</select>") + "</div>" +
+        field('Link <em class="req">required</em>', area("url", r.url, 'rows="2" placeholder="Paste the link — Google Drive, YouTube, Canva, a website… (or an embed code)"')) +
+        '<div class="link-check" data-check></div><p class="opens-how" data-openshow hidden></p>' +
+        '<div class="add-row" style="margin:.2rem 0 0;align-items:center"><button type="button" class="btn btn-sm" data-testlink>' + icon("check") + ' Test this link</button><span class="help" data-testout>' + (r.linkStatus ? "Last check: " + esc(linkWord(r.linkStatus, r.embedOk)) : "Checks that teachers can open it.") + "</span></div>" +
+        '<div class="help" data-gashint hidden><b>A system you built with Apps Script?</b> If it needs a login, open <i>More options › How it opens</i> and choose <i>Open directly in a new tab</i>.<details class="tech"><summary>For your developer</summary>To show it inside LRMS-HIVE, its <code>doGet</code> must return <code>HtmlService…setXFrameOptionsMode(HtmlService.XFrameOptionsMode.ALLOWALL)</code> and be deployed with access “Anyone”.</details></div>' +
+        '<div class="drop"><p class="help">No link? Upload the file instead (up to 25 MB) — it is saved in your LRMS Drive folder.</p><input type="file" data-file hidden><button type="button" class="btn btn-sm" data-pick>' + icon("download", "rot180") + " Choose a file to upload</button></div>" +
+        '<div class="grid2">' + field("How it opens", '<select name="display">' + opt("auto", "Automatic — opens inside LRMS-HIVE, filling the page (like Google Sites)", r.display || "auto") + opt("fullpage", "Full page embed — only the app, edge to edge, full width and height", r.display) + opt("window", "Full screen window (hides the menu)", r.display) + opt("viewer", "Open in a box with details", r.display) + opt("inline", "Show on the page — play/use it right there", r.display) + opt("flipbook", "Flipbook (for storybook PDFs)", r.display) + opt("newtab", "Open directly in a new tab (systems with logins)", r.display) + "</select>", "<b>Automatic</b>: websites, games and embeds open <b>inside LRMS-HIVE</b>, filling the page under your menu (like Google Sites); videos play right on the folder page. <b>Show on the page</b> puts it inside the folder page. <b>Open directly</b> is for your own systems that need sign-in, camera or downloads.") +
+          field("Screen shape", '<select name="aspect">' + ASPECTS.map(function (a) { return opt(a[0], a[1], r.aspect || ""); }).join("") + "</select>") + "</div>" +
         field("Short description", area("description", r.description, 'rows="2" maxlength="400" placeholder="What is it and who is it for?"')) +
-        '<div class="field" data-bodyfield' + (r.type === "note" ? "" : " hidden") + '><span>Page text (for “Page” type)</span>' + area("body", r.body, 'rows="8" placeholder="Write the text here. Leave a blank line between paragraphs. A short first line becomes a heading."') + "</div>" +
-        '<div class="grid2">' + field("Grade level", input("grade", r.grade, 'list="dl-grades" placeholder="e.g. Grade 7"')) + field("Subject / learning area", input("subject", r.subject, 'list="dl-subjects" placeholder="e.g. Science"')) + "</div>" +
+        '<div class="field" data-bodyfield' + (r.type === "note" ? "" : " hidden") + '><span>Page text</span>' + area("body", r.body, 'rows="8" placeholder="Write the text here. Leave a blank line between paragraphs. A short first line becomes a heading."') + "</div>" +
+        '<div class="grid2">' + field("Grade level", input("grade", r.grade, 'list="dl-grades" placeholder="e.g. Grade 7"')) + field("Subject", input("subject", r.subject, 'list="dl-subjects" placeholder="e.g. Science"')) + "</div>" +
         '<div class="grid2">' + field("Quarter", '<select name="quarter">' + opt("", "—", r.quarter) + opt("Q1", "Quarter 1", r.quarter) + opt("Q2", "Quarter 2", r.quarter) + opt("Q3", "Quarter 3", r.quarter) + opt("Q4", "Quarter 4", r.quarter) + "</select>") +
-        field("Author / developer", input("author", r.author, 'placeholder="Optional"')) + "</div>" +
-        field("Search words (tags)", input("tags", r.tags, 'placeholder="e.g. lesson exemplar, plants, photosynthesis"'), "Words teachers might type when searching. Separate with commas.") +
+        field("Made by", input("author", r.author, 'placeholder="Optional"')) + "</div>" +
+        field("Search keywords", input("tags", r.tags, 'placeholder="e.g. lesson exemplar, plants, photosynthesis"'), "Words teachers might type when searching. Separate with commas.") +
         imagePick("thumbnail", r.thumbnail, "Cover or thumbnail picture (optional)", "Used for book covers and the Play screen of games and videos.") +
-        '<div class="grid2">' + toggle("featured", truthy(r.featured), "Feature on the home page") + toggle("visible", notFalse(r.visible), "Show to teachers") + "</div>" +
+        '<div class="grid2">' + toggle("featured", truthy(r.featured), "Highlight on the Home page") + toggle("visible", notFalse(r.visible), "Visible to teachers") + "</div>" +
         dl("dl-grades", GRADES) + dl("dl-subjects", SUBJECTS),
       foot: (isNew ? "" : '<button type="button" class="btn btn-danger" data-del>' + icon("trash") + " Delete</button>") + '<span class="grow"></span><button type="button" class="btn" data-close>Cancel</button><button class="btn btn-honey" type="submit">' + (isNew ? "Add resource" : "Save resource") + "</button>",
       onMount: function (f) {
+        foldFields(f, ["type", "display", "aspect", "grade", "subject", "quarter", "author", "tags", "thumbnail", "featured", "visible"], "More options (how it opens, grade, subject, picture)");
+        // the usual order: title → link (or upload) → where it goes
+        var drop = $(".drop", f), place = f.sectionId.closest(".grid2") || f.sectionId.closest(".field");
+        if (drop && place) drop.parentNode.insertBefore(place, drop.nextSibling);
         var typed = !isNew;
+        /** one plain line: what teachers will see when they tap it */
+        function opensHow(url) {
+          var o = $("[data-openshow]", f), disp = f.display.value, t = f.type.value;
+          if (!url || t === "note") { o.hidden = true; return; }
+          var rr = { url: url, type: t, display: disp }, md = H.Media.resolve(rr, false), txt;
+          if (disp === "newtab") txt = "Opens in a new browser tab.";
+          else if (H.isFlipbook && H.isFlipbook(rr)) txt = "Opens as a page-turning book.";
+          else if (disp === "inline" || (disp === "auto" && md && (md.kind === "video" || (md.video && t === "video")))) txt = "Plays right on the folder page.";
+          else if (disp === "window") txt = "Opens full screen (the menu is hidden).";
+          else if (disp === "fullpage" && H.opensAsPage && H.opensAsPage(rr)) txt = "Full page embed — the app fills the whole page under the menu, edge to edge (like Google Sites).";
+          else if (disp === "viewer") txt = "Opens in a pop-up box.";
+          else if (H.opensAsPage && H.opensAsPage(rr)) txt = "Opens inside LRMS-HIVE, filling the page (like Google Sites).";
+          else txt = "Teachers get a big Open button (this site opens in a new tab).";
+          o.hidden = false; o.innerHTML = "<b>Teachers will see:</b> " + esc(txt);
+        }
         function check() {
           var url = f.url.value.trim(), d = describeLink(url), c = $("[data-check]", f);
           if (f.type.value === "book" && (/\.pdf/i.test(url) || (H.Links.isDrive(url) && !H.Links.isFolder(url))) && f.display.value === "auto") d = { cls: "ok", text: "Storybook — it will open as a flipbook (pages turn like a real book). " + d.text };
-          c.className = "link-check " + d.cls; c.textContent = d.text;
-          if (!typed) { var g = guessType(url); if (g) f.type.value = g; }
-          $("[data-bodyfield]", f).hidden = f.type.value !== "note";
-          $("[data-gashint]", f).hidden = !/script\.google(usercontent)?\.com\/(a\/[^/]+\/)?macros\//.test(url);
+          c.className = "link-check " + d.cls; c.textContent = d.text; c.hidden = !url; // no warning before anything is typed
+          if (!typed) { var g = guessType(url); f.type.value = g || "link"; } // a new link replaces an old guess
+          var isNote = f.type.value === "note";
+          $("[data-bodyfield]", f).hidden = !isNote;
+          // a "Page" is written here, so it needs no link
+          [f.url.closest(".field"), c, $("[data-testlink]", f).closest(".add-row"), $(".drop", f)].forEach(function (el) { if (el) el.hidden = isNote; });
+          $("[data-gashint]", f).hidden = isNote || !/script\.google(usercontent)?\.com\/(a\/[^/]+\/)?macros\//.test(url);
+          opensHow(url);
         }
         $("[data-testlink]", f).onclick = function (e) {
           var url = H.Media.srcFromCode(f.url.value.trim()), out = $("[data-testout]", f);
           if (!/^https?:\/\//i.test(url)) { out.textContent = "Paste a full link that starts with https:// first."; return; }
-          if (API.demo) { out.textContent = "Demo mode: link tests run once the site is connected to your Apps Script backend."; return; }
+          if (API.demo) { out.textContent = "Link testing works on the live site (not in demo mode)."; return; }
           busy(e.currentTarget, true); out.textContent = "Checking…";
           var btn = e.currentTarget;
           checkLinks([{ id: r.id || "", url: url }]).then(function (res) {
             busy(btn, false); var x = res[0] || {};
             out.textContent = linkWord(x.status, x.embed);
-            if (x.embed === "no" && f.display.value !== "newtab") out.textContent += " — tip: choose “Open directly in a new tab”.";
+            if (x.embed === "no" && f.display.value !== "newtab") out.textContent += " — tip: in More options › How it opens, choose “Open directly in a new tab”.";
           }).catch(function (er) { busy(btn, false); out.textContent = "Could not check: " + (er && er.message || er); });
         };
         f.url.addEventListener("input", check); f.display.addEventListener("change", check);
@@ -538,10 +649,10 @@
         bindImagePick(f, null, 900);
         var del = $("[data-del]", f);
         if (del) del.onclick = function () {
-          confirmBox("Delete “" + r.title + "”?", "Teachers will no longer see it. The file in Google Drive is not deleted.").then(function (ok) {
+          confirmBox("Delete “" + r.title + "”?", "Teachers will no longer see it. The file in Google Drive is not deleted. You can undo this for a few seconds.").then(function (ok) {
             if (!ok) return;
             API.call("admin.deleteResource", { id: r.id }).then(function () {
-              m.close(); H.toast("Resource deleted.");
+              m.close(); offerUndo("resource", r, "Resource deleted.");
               if (!$("#viewer").hidden) location.hash = "#/s/" + r.sectionId;
               H.patch(function (d) { d.resources = d.resources.filter(function (x) { return x.id !== r.id; }); });
               refreshPanel();
@@ -554,6 +665,7 @@
         var v = formVals(f);
         if (!v.title) { H.toast("Please give the resource a title.", "err"); f.title.focus(); return; }
         if (!v.sectionId) { H.toast("Choose where to put it.", "err"); return; }
+        if (v.type !== "note" && !String(v.url || "").trim()) { H.toast("Paste a link, or upload a file.", "err"); f.url.focus(); return; }
         v.url = H.Media.srcFromCode(v.url);
         v.thumbnail = imgVal(v, "thumbnail");
         var res = Object.assign({}, isNew ? {} : r, v, { sample: false, embed: "" });
@@ -577,20 +689,24 @@
     var files = [];
     var m = modal({
       title: "Import from a Google Drive folder",
-      body: '<p class="help">Paste a folder link. Every file inside becomes a resource in one step. Files keep living in Drive — only links are saved.</p>' +
+      body: '<p class="help">Paste the link of a Google Drive folder. Every file inside becomes a resource in one step. The files stay in Drive. Share the folder as <b>Anyone with the link</b> so teachers can open them.</p>' +
         field("Folder link", input("folder", "", 'type="url" placeholder="https://drive.google.com/drive/folders/…"')) +
-        field("Put them in", '<select name="sectionId">' + sectionOptions(sectionId) + "</select>") +
-        '<div class="grid2">' + field("Grade level for all (optional)", input("grade", "", 'list="dl-grades2"')) + field("Subject for all (optional)", input("subject", "", 'list="dl-subjects2"')) + "</div>" +
+        field("Save them into", '<select name="sectionId">' + sectionOptions(sectionId) + "</select>") +
+        '<div class="grid2">' + field("Grade for all", input("grade", "", 'list="dl-grades2"')) + field("Subject for all", input("subject", "", 'list="dl-subjects2"')) + "</div>" +
         dl("dl-grades2", GRADES) + dl("dl-subjects2", SUBJECTS) +
-        '<button type="button" class="btn" data-list>' + icon("drive") + " List files in this folder</button><div class=import-list data-files></div>",
-      foot: '<span class="grow"></span><button type="button" class="btn" data-close>Cancel</button><button class="btn btn-honey" type="submit" disabled data-go>Import selected</button>',
+        '<button type="button" class="btn" data-list>' + icon("drive") + " Show the files in this folder</button><div class=import-list data-files></div><p class=help data-gohelp>First tap <b>Show the files in this folder</b>, then choose which ones to add.</p>",
+      foot: '<span class="grow"></span><button type="button" class="btn" data-close>Cancel</button><button class="btn btn-honey" type="submit" disabled data-go>Add selected files</button>',
       onMount: function (f) {
+        foldFields(f, ["grade", "subject"], "Grade and subject for all (optional)");
         $("[data-list]", f).onclick = function (e) {
-          var b = e.currentTarget; busy(b, true, "Reading folder…");
+          var b = e.currentTarget;
+          if (!f.folder.value.trim()) { H.toast("Paste the folder link first.", "err"); f.folder.focus(); return; }
+          busy(b, true, "Reading folder…");
           API.call("admin.listDrive", { folderUrl: f.folder.value.trim() }, 60000).then(function (j) {
             busy(b, false); files = j.files || [];
             $("[data-files]", f).innerHTML = files.length ? files.map(function (x, i) { return '<label><input type="checkbox" data-i="' + i + '" checked> ' + icon((H.TYPES[guessType(x.url, x.mimeType)] || H.TYPES.link).icon) + " " + esc(x.name) + "</label>"; }).join("") : "<p class=help>This folder is empty.</p>";
             $("[data-go]", f).disabled = !files.length;
+            $("[data-gohelp]", f).innerHTML = files.length ? files.length + " files found. Untick any you don't want, then tap <b>Add selected files</b>." : "No files were found in this folder. Is it shared as <b>Anyone with the link</b>?";
           }).catch(function (err) { busy(b, false); fail(err); });
         };
       },
@@ -600,9 +716,10 @@
         var list = pick.map(function (x, i) {
           return { title: x.name.replace(/\.[^.]+$/, "").replace(/[_]+/g, " "), sectionId: v.sectionId, url: x.url, type: guessType(x.url, x.mimeType) || "link", grade: v.grade, subject: v.subject, visible: true, featured: false, order: base + i + 1, description: "", tags: "" };
         });
-        busy(btn, true, "Importing " + list.length + "…");
+        if (!list.length) { H.toast("Tick at least one file to add.", "err"); return; }
+        busy(btn, true, "Adding " + list.length + "…");
         API.call("admin.saveResources", { resources: list }, 90000).then(function () {
-          close(); H.toast(list.length + " resources imported."); H.refresh(true).catch(function () {}); refreshPanel();
+          close(); H.toast(list.length + (list.length === 1 ? " file added." : " files added.")); H.refresh(true).catch(function () {}); refreshPanel();
         }).catch(function (e) { busy(btn, false); fail(e); });
       }
     });
@@ -621,12 +738,13 @@
         '<div class="field"><span>Photos</span><div class="thumbs" data-thumbs></div>' +
         '<div class="add-row" style="margin:.4rem 0 0"><input type="file" accept="image/*" multiple data-nfiles hidden><button type="button" class="btn btn-honey btn-sm" data-npick>' + icon("image") + ' Upload photos</button></div>' +
         '<small>You can pick many photos at once. They are resized automatically. Drag to reorder; the first photo is the cover.</small>' +
-        field("…or paste photo links (one per line)", area("imgLinks", "", 'rows="2" placeholder="https://drive.google.com/file/d/… (shared to Anyone with the link)"')) + "</div>" +
+        field("Or paste photo links (one per line)", area("imgLinks", "", 'rows="2" placeholder="https://drive.google.com/file/d/… (shared to Anyone with the link)"')) + "</div>" +
         field("Facebook post link (optional)", input("fbUrl", n.fbUrl, 'placeholder="https://www.facebook.com/…/posts/… or a Facebook video link"'), "The post appears inside the news item. The post must be Public on Facebook.") +
         '<div class="grid2">' + field("Button link (optional)", input("linkUrl", n.linkUrl, 'placeholder="https://… or #/s/… for a page of this site"')) + field("Button text", input("linkText", n.linkText || "", 'placeholder="e.g. Read the memo"')) + "</div>" +
-        '<div class="grid2">' + toggle("pinned", truthy(n.pinned), "Pin to the top") + toggle("visible", notFalse(n.visible), "Show on the site") + "</div>",
+        '<div class="grid2">' + toggle("pinned", truthy(n.pinned), "Keep at the top") + toggle("visible", notFalse(n.visible), "Visible on the site") + "</div>",
       foot: (isNew ? "" : '<button type="button" class="btn btn-danger" data-del>' + icon("trash") + " Delete</button>") + '<span class="grow"></span><button type="button" class="btn" data-close>Cancel</button><button class="btn btn-honey" type="submit">' + (isNew ? "Publish news" : "Save news") + "</button>",
       onMount: function (f) {
+        foldFields(f, ["tag", "fbUrl", "linkUrl", "linkText", "pinned", "visible"], "More options (category, Facebook post, button)");
         function draw() {
           $("[data-thumbs]", f).innerHTML = imgs.map(function (u, i) {
             return '<span class="thumb" data-id="' + i + '"><img src="' + esc(/^data:/.test(u) ? u : H.Links.image(u, 300)) + '" alt=""><button type="button" class="drag-handle" data-drag aria-label="Drag">' + icon("apps") + '</button><button type="button" class="thumb-x" data-rmi="' + i + '" aria-label="Remove photo">×</button>' + (i === 0 ? '<b class="thumb-cover">Cover</b>' : "") + "</span>";
@@ -656,7 +774,7 @@
           confirmBox("Delete this news item?", esc(n.title)).then(function (ok) {
             if (!ok) return;
             API.call("admin.deleteNews", { id: n.id }).then(function () {
-              m.close(); H.toast("News deleted.");
+              m.close(); offerUndo("news", n, "News deleted.");
               H.patch(function (d) { d.news = (d.news || []).filter(function (x) { return x.id !== n.id; }); });
               if (/^#\/news\//.test(location.hash)) location.hash = "#/news";
               refreshPanel();
@@ -687,20 +805,21 @@
     var m = modal({
       title: isNew ? "Add an event" : "Edit event",
       body: field("Event name", input("title", e.title, 'required maxlength="160" placeholder="e.g. Division Storybook Writeshop"')) +
-        '<div class="grid2">' + field("Kind of event", input("category", e.category || "Training", 'list="dl-evcat"'), "Deadlines are highlighted in red and appear in the reminder bar.") + field("Place", input("location", e.location, 'placeholder="e.g. SDO Conference Hall, or Online"')) + "</div>" + dl("dl-evcat", EV_CATS) +
-        '<div class="grid2">' + field("Starts on", input("startDate", String(e.startDate || today()).slice(0, 10), 'type="date" required')) + field("Ends on (for events of several days)", input("endDate", String(e.endDate || "").slice(0, 10), 'type="date"')) + "</div>" +
-        toggle("allDay", truthy(e.allDay) || (!e.startTime && isNew), "Whole day (no specific time)") +
+        '<div class="grid2">' + field("Type of event", input("category", e.category || "Training", 'list="dl-evcat"'), "Deadlines are highlighted in red and appear in the reminder bar.") + field("Place", input("location", e.location, 'placeholder="e.g. SDO Conference Hall, or Online"')) + "</div>" + dl("dl-evcat", EV_CATS) +
+        '<div class="grid2">' + field("Starts on", input("startDate", String(e.startDate || today()).slice(0, 10), 'type="date" required')) + field("Last day (if it runs several days)", input("endDate", String(e.endDate || "").slice(0, 10), 'type="date"')) + "</div>" +
+        toggle("allDay", truthy(e.allDay) || (!e.startTime && isNew), "All day") +
         '<div class="grid2" data-times>' + field("Start time", input("startTime", e.startTime, 'type="time"')) + field("End time", input("endTime", e.endTime, 'type="time"')) + "</div>" +
         '<div class="grid2">' + field("Repeats", '<select name="repeat">' + opt("", "Does not repeat", e.repeat || "") + opt("weekly", "Every week (e.g. Catch-Up Fridays)", e.repeat || "") + "</select>") + '<div data-until>' + field("Repeat until", input("repeatUntil", String(e.repeatUntil || "").slice(0, 10), 'type="date"')) + "</div></div>" +
         field("Details", area("description", e.description, 'rows="4" placeholder="Who should attend, what to bring, reminders…"')) +
         '<div class="panel-sub"><h4>Attached memo</h4>' +
-        field("Memo link (Google Drive, OneDrive or any PDF link)", input("memoUrl", e.memoUrl, 'placeholder="https://drive.google.com/file/d/…"')) +
+        field("Memo link (Drive, OneDrive or PDF)", input("memoUrl", e.memoUrl, 'placeholder="https://drive.google.com/file/d/…"')) +
         '<div class="add-row" style="margin:0"><input type="file" accept=".pdf,.doc,.docx,image/*" data-memofile hidden><button type="button" class="btn btn-sm" data-memopick>' + icon("memo") + " Upload the memo file</button></div>" +
         field("Memo title", input("memoTitle", e.memoTitle, 'placeholder="e.g. Division Memorandum No. 123, s. 2026"')) + "</div>" +
         '<div class="grid2">' + field("Extra button link (optional)", input("linkUrl", e.linkUrl, 'placeholder="Registration form, meeting link, or #/s/…"')) + field("Button text", input("linkText", e.linkText, 'placeholder="e.g. Register here"')) + "</div>" +
-        toggle("visible", notFalse(e.visible), "Show on the calendar"),
+        toggle("visible", notFalse(e.visible), "Visible on the calendar"),
       foot: (isNew ? "" : '<button type="button" class="btn btn-danger" data-del>' + icon("trash") + " Delete</button>") + '<span class="grow"></span><button type="button" class="btn" data-close>Cancel</button><button class="btn btn-honey" type="submit">' + (isNew ? "Add event" : "Save event") + "</button>",
       onMount: function (f) {
+        foldFields(f, ["category", "endDate", "repeat", "@[data-until]", "description", "linkUrl", "linkText", "visible"], "More options (type, last day, repeat, details)");
         function sync() { $("[data-times]", f).hidden = f.allDay.checked; $("[data-until]", f).hidden = f.repeat.value !== "weekly"; }
         f.addEventListener("change", sync); sync();
         $("[data-memopick]", f).onclick = function () { $("[data-memofile]", f).click(); };
@@ -712,7 +831,7 @@
         if (del) del.onclick = function () {
           confirmBox("Delete this event?", esc(e.title)).then(function (ok) {
             if (!ok) return;
-            API.call("admin.deleteEvent", { id: e.id }).then(function () { m.close(); H.toast("Event deleted."); $$(".modal-backdrop").forEach(function (x) { x.remove(); }); H.patch(function (d) { d.events = (d.events || []).filter(function (x) { return x.id !== e.id; }); }); refreshPanel(); }).catch(fail);
+            API.call("admin.deleteEvent", { id: e.id }).then(function () { m.close(); offerUndo("event", e, "Event deleted."); $$(".modal-backdrop").forEach(function (x) { x.remove(); }); H.patch(function (d) { d.events = (d.events || []).filter(function (x) { return x.id !== e.id; }); }); refreshPanel(); }).catch(fail);
           });
         };
       },
@@ -756,7 +875,7 @@
   function districtNames() { return (st.data.districts || []).map(function (d) { return d.name; }); }
   function locBlock(lat, lng) {
     return '<div class="panel-sub"><h4>Location</h4>' +
-      field("Paste coordinates or a Google Maps link", input("coords", lat != null && lat !== "" ? lat + ", " + lng : "", 'placeholder="e.g. 9.0453, 125.5432  — or paste a Google Maps link"'), "Tip: in Google Maps, long-press (phone) or right-click (computer) on the school, then tap the numbers to copy them.") +
+      field("Paste a Google Maps link (or coordinates)", input("coords", lat != null && lat !== "" ? lat + ", " + lng : "", 'placeholder="e.g. 9.0453, 125.5432  — or paste a Google Maps link"'), "Tip: in Google Maps, long-press (phone) or right-click (computer) on the school, then tap the numbers to copy them.") +
       '<div class="grid2">' + field("Latitude", input("lat", lat, 'inputmode="decimal" placeholder="9.0453"')) + field("Longitude", input("lng", lng, 'inputmode="decimal" placeholder="125.5432"')) + "</div>" +
       '<p class="link-check" data-cwarn hidden></p>' +
       '<div class="add-row" style="margin:0"><button type="button" class="btn btn-sm" data-here>' + icon("pin") + ' Use my current location</button><span class="help">…or tap the map below to drop a pin. Drag the pin to adjust.</span></div>' +
@@ -787,25 +906,26 @@
     var m = modal({
       title: isNew ? "Add a school" : "Edit school",
       body: field("School name", input("name", s.name, 'required maxlength="160" placeholder="e.g. Buenavista Central Elementary School" class="caps"')) +
-        '<div class="grid2">' + field("School ID", input("schoolId", s.schoolId, 'inputmode="numeric" maxlength="12" placeholder="e.g. 131234"')) + field("Level", '<select name="level">' + LEVELS.map(function (l) { return opt(l, l, s.level || "Elementary"); }).join("") + "</select>") + "</div>" +
+        '<div class="grid2">' + field("DepEd school ID", input("schoolId", s.schoolId, 'inputmode="numeric" maxlength="12" placeholder="e.g. 131234"')) + field("Level", '<select name="level">' + LEVELS.map(function (l) { return opt(l, l, s.level || "Elementary"); }).join("") + "</select>") + "</div>" +
         field("District", input("district", s.district, 'list="dl-districts" placeholder="Type or choose"')) + dl("dl-districts", districtNames()) +
         locBlock(s.lat, s.lng) +
         '<div class="panel-sub"><h4>Library and learning resources</h4>' +
         field("Library", '<select name="library">' + opt("none", "No library yet", s.library || "none") + opt("school", "Has a school library", s.library) + opt("hub", "Is a Library Hub", s.library) + "</select>") +
-        field("Coverage distance in km (optional)", input("radiusKm", s.radiusKm, 'inputmode="decimal" placeholder="Leave empty to use the default"'), "How far this library or hub reaches. Default: " + (st.settings.hubRadiusKm || 10) + " km for hubs, " + (st.settings.libRadiusKm || 1) + " km for school libraries.") +
+        field("How far it serves (km)", input("radiusKm", s.radiusKm, 'inputmode="decimal" placeholder="Leave empty to use the default"'), "How far this library or hub reaches. Default: " + (st.settings.hubRadiusKm || 10) + " km for hubs, " + (st.settings.libRadiusKm || 1) + " km for school libraries.") +
         '<div class="grid2">' + field("Number of learners", input("learners", s.learners, 'type="number" min="0" inputmode="numeric"')) +
         field("Learning resources", '<select name="lrStatus">' + opt("sufficient", "Enough", s.lrStatus || "sufficient") + opt("lacking", "Lacking", s.lrStatus) + opt("severe", "Severely lacking", s.lrStatus) + "</select>") + "</div>" +
         field("Notes", area("notes", s.notes, 'rows="2" placeholder="e.g. needs books for Grades 1–3; island school; library room under construction"')) + "</div>" +
         toggle("visible", notFalse(s.visible), "Show on the map"),
       foot: (isNew ? "" : '<button type="button" class="btn btn-danger" data-del>' + icon("trash") + " Delete</button>") + '<span class="grow"></span><button type="button" class="btn" data-close>Cancel</button><button class="btn btn-honey" type="submit">' + (isNew ? "Add school" : "Save school") + "</button>",
       onMount: function (f) {
+        foldFields(f, ["schoolId", "level", "lat", "lng", "radiusKm", "learners", "lrStatus", "notes", "visible"], "More options (school ID, level, learners, resources)");
         cleanup = bindLoc(f);
         f.name.addEventListener("input", function () { var p = f.name.selectionStart; f.name.value = f.name.value.toUpperCase(); try { f.name.setSelectionRange(p, p); } catch (e) {} });
         var del = $("[data-del]", f);
         if (del) del.onclick = function () {
           confirmBox("Delete “" + s.name + "”?", "It will be removed from the map.").then(function (ok) {
             if (!ok) return;
-            API.call("admin.deleteSchool", { id: s.id }).then(function () { if (cleanup) cleanup(); m.close(); H.toast("School deleted."); H.patch(function (d) { d.schools = (d.schools || []).filter(function (x) { return x.id !== s.id; }); }); refreshPanel(); }).catch(fail);
+            API.call("admin.deleteSchool", { id: s.id }).then(function () { if (cleanup) cleanup(); m.close(); offerUndo("school", s, "School deleted."); H.patch(function (d) { d.schools = (d.schools || []).filter(function (x) { return x.id !== s.id; }); }); refreshPanel(); }).catch(fail);
           });
         };
         var bd = f.closest(".modal-backdrop"); bd.addEventListener("click", function (e) { if (e.target === bd || e.target.closest("[data-close]")) { if (cleanup) cleanup(); } });
@@ -830,17 +950,18 @@
     var m = modal({
       title: isNew ? "Add a district" : "Edit district",
       body: field("District name", input("name", d.name, 'required maxlength="80" placeholder="e.g. Buenavista I"')) + locBlock(d.lat, d.lng) +
-        '<div class="grid2">' + field("District Library Hub", '<select name="library">' + opt("none", "No district hub", d.library || "none") + opt("hub", "Has a district Library Hub here", d.library) + "</select>", "Use this when the hub is at the district office. If the hub is in a school, mark it on that school instead.") +
-        field("Hub coverage in km (optional)", input("radiusKm", d.radiusKm, 'inputmode="decimal" placeholder="Default ' + (st.settings.hubRadiusKm || 10) + ' km"')) + "</div>" +
+        '<div class="grid2">' + field("Library Hub at the district office?", '<select name="library">' + opt("none", "No district hub", d.library || "none") + opt("hub", "Has a district Library Hub here", d.library) + "</select>", "Use this when the hub is at the district office. If the hub is in a school, mark it on that school instead.") +
+        field("How far the hub serves (km)", input("radiusKm", d.radiusKm, 'inputmode="decimal" placeholder="Default ' + (st.settings.hubRadiusKm || 10) + ' km"')) + "</div>" +
         field("Notes", area("notes", d.notes, 'rows="2"')) + toggle("visible", notFalse(d.visible), "Show on the map"),
       foot: (isNew ? "" : '<button type="button" class="btn btn-danger" data-del>' + icon("trash") + " Delete</button>") + '<span class="grow"></span><button type="button" class="btn" data-close>Cancel</button><button class="btn btn-honey" type="submit">' + (isNew ? "Add district" : "Save district") + "</button>",
       onMount: function (f) {
+        foldFields(f, ["lat", "lng", "radiusKm", "notes", "visible"]);
         cleanup = bindLoc(f);
         var del = $("[data-del]", f);
         if (del) del.onclick = function () {
           confirmBox("Delete district “" + d.name + "”?", "Its schools stay on the map.").then(function (ok) {
             if (!ok) return;
-            API.call("admin.deleteDistrict", { id: d.id }).then(function () { if (cleanup) cleanup(); m.close(); H.patch(function (x) { x.districts = (x.districts || []).filter(function (y) { return y.id !== d.id; }); }); refreshPanel(); }).catch(fail);
+            API.call("admin.deleteDistrict", { id: d.id }).then(function () { if (cleanup) cleanup(); m.close(); offerUndo("district", d, "District deleted."); H.patch(function (x) { x.districts = (x.districts || []).filter(function (y) { return y.id !== d.id; }); }); refreshPanel(); }).catch(fail);
           });
         };
         var bd = f.closest(".modal-backdrop"); bd.addEventListener("click", function (e) { if (e.target === bd || e.target.closest("[data-close]")) { if (cleanup) cleanup(); } });
@@ -950,15 +1071,16 @@
       title: isNew ? "Add announcement" : "Edit announcement",
       body: field("Headline", input("title", a.title, 'required maxlength="140"')) + field("Message", area("body", a.body, 'rows="3"')) +
         '<div class="grid2">' + field("Button text", input("linkText", a.linkText || "Open", "")) + field("Button link", input("url", a.url, 'type="url" placeholder="https://"')) + "</div>" +
-        '<div class="grid2">' + field("Show from (optional)", input("startDate", String(a.startDate || "").slice(0, 10), 'type="date"')) + field("Show until (optional)", input("endDate", String(a.endDate || "").slice(0, 10), 'type="date"'), "It hides itself after this date.") + "</div>" +
-        toggle("pinned", truthy(a.pinned), "Pin to the top") + toggle("visible", notFalse(a.visible), "Show on the home page"),
+        '<div class="grid2">' + field("Start showing on (optional)", input("startDate", String(a.startDate || "").slice(0, 10), 'type="date"')) + field("Stop showing after", input("endDate", String(a.endDate || "").slice(0, 10), 'type="date"'), "It hides itself after this date.") + "</div>" +
+        toggle("pinned", truthy(a.pinned), "Keep at the top") + toggle("visible", notFalse(a.visible), "Visible on the Home page"),
       foot: (isNew ? "" : '<button type="button" class="btn btn-danger" data-del>' + icon("trash") + " Delete</button>") + '<span class="grow"></span><button type="button" class="btn" data-close>Cancel</button><button class="btn btn-honey" type="submit">Save</button>',
       onMount: function (f) {
+        foldFields(f, ["linkText", "url", "startDate", "pinned", "visible"], "More options (button, start date, pin)");
         var del = $("[data-del]", f);
         if (del) del.onclick = function () {
           confirmBox("Delete this announcement?", esc(a.title)).then(function (ok) {
             if (!ok) return;
-            API.call("admin.deleteAnnouncement", { id: a.id }).then(function () { m.close(); H.patch(function (d) { d.announcements = d.announcements.filter(function (x) { return x.id !== a.id; }); }); refreshPanel(); }).catch(fail);
+            API.call("admin.deleteAnnouncement", { id: a.id }).then(function () { m.close(); offerUndo("announcement", a, "Announcement deleted."); H.patch(function (d) { d.announcements = d.announcements.filter(function (x) { return x.id !== a.id; }); }); refreshPanel(); }).catch(fail);
           });
         };
       },
@@ -1020,7 +1142,7 @@
     current = tab || current;
     if (!panel) {
       panel = document.createElement("div"); panel.className = "admin"; panel.setAttribute("role", "dialog"); panel.setAttribute("aria-label", "Admin settings");
-      panel.innerHTML = '<div class="admin-top"><button class="btn btn-sm admin-home-btn" type="button" data-tab="home">' + icon("home") + '<span>Start</span></button><h2>Admin settings</h2><span class="badge">' + (API.demo ? "DEMO MODE" : "Connected") + '</span><button class="btn btn-sm" type="button" data-x>Back to site</button></div>' +
+      panel.innerHTML = '<div class="admin-top"><button class="btn btn-sm admin-home-btn" type="button" data-tab="home">' + icon("home") + '<span>Start</span></button><h2>Admin settings</h2><span class="badge">' + (API.demo ? "DEMO MODE" : "Connected") + '</span><label class="admin-showall" title="Open every “More options” section"><input type="checkbox" data-showall' + (showAll() ? " checked" : "") + '><span>Show all options</span></label><button class="btn btn-sm" type="button" data-x>Back to site</button></div>' +
         '<div class="admin-main"><nav class="admin-nav" aria-label="Settings"><label class="admin-find">' + icon("search") + '<input type="search" placeholder="Find a setting…" data-find aria-label="Find a setting"></label>' +
         GROUPS.map(function (g) { return '<div class="admin-group">' + (g[0] ? "<h4>" + esc(g[0]) + "</h4>" : "") + g[1].map(function (t) { return '<button class="admin-tab" type="button" data-tab="' + t[0] + '">' + icon(t[2]) + "<span>" + esc(t[1]) + "</span></button>"; }).join("") + "</div>"; }).join("") +
         '<p class="admin-nofind help" hidden>No setting matches. Try a simpler word, like “logo” or “password”.</p></nav>' +
@@ -1030,6 +1152,10 @@
         var t = e.target.closest("[data-tab]");
         if (t) { current = t.dataset.tab; renderPane(); $(".admin-body", panel).scrollTop = 0; if (t.dataset.focus) focusPart(t.dataset.focus); }
         if (e.target.closest("[data-x]")) closePanel();
+      });
+      $("[data-showall]", panel).addEventListener("change", function (e) {
+        API.LS.set("hive.adminShowAll", e.target.checked ? 1 : 0);
+        $$("details.adv").forEach(function (d) { d.open = e.target.checked; });
       });
       $("[data-find]", panel).addEventListener("input", function (e) {
         var q = e.target.value.trim().toLowerCase(), any = false;
@@ -1065,6 +1191,7 @@
   }
 
   /* ---------- tidy every page: rarely-needed options fold into "More options" ---------- */
+  function showAll() { return !!API.LS.get("hive.adminShowAll", 0); }
   var ADVANCED = { // pane key -> panels (h3 title starts with) and fields (label starts with) that fold into "More options"
     dashboard: { panels: ["Visits by device"] },
     tiles: { fields: ["Sort in one click"] },
@@ -1088,6 +1215,7 @@
         pn.parentNode.insertBefore(d, pn); d.appendChild(pn);
       });
     });
+    if (showAll()) $$("details.adv", pane).forEach(function (d) { d.open = true; });
     // folded parts go to the end of the page, so everyday things come first
     $$(":scope > details.adv-panel", pane).forEach(function (d) { pane.appendChild(d); });
     (adv.fields || []).forEach(function (label) {
@@ -1368,7 +1496,7 @@
         '<div class="add-row" data-sorter style="margin:0;align-items:center" hidden><b>Arrange this folder:</b> drag the handles, or sort ' +
         [["az", "A–Z"], ["za", "Z–A"], ["newest", "Newest"], ["items", "Most opened"], ["grade", "By grade"]].map(function (x) { return '<button type="button" class="btn btn-sm" data-sortres="' + x[0] + '">' + x[1] + "</button>"; }).join("") + "</div>" +
         '<div data-checkout></div><div class="tbl-wrap"><table class="tbl"><thead><tr><th></th><th>Title</th><th>Folder</th><th>Type</th><th>Grade · Subject</th><th>Times opened</th><th></th></tr></thead><tbody data-rows></tbody></table></div></div>';
-      var DISP = { auto: "", viewer: "viewer", inline: "on the page", flipbook: "flipbook", newtab: "opens directly" };
+      var DISP = { auto: "", fullpage: "full page embed", viewer: "viewer", inline: "on the page", flipbook: "flipbook", newtab: "opens directly" };
       function list() {
         var toks = window.HiveSearch.tokens(q);
         return (st.data.resources || []).filter(function (r) {

@@ -1350,3 +1350,88 @@ details.adv[open] > :not(summary) { animation: paneIn .28s var(--ease-out, ease)
   #viewer.is-window .viewer-details { right: 0; bottom: 0; width: 100%; border-radius: 18px 18px 0 0; padding-bottom: env(safe-area-inset-bottom); }
 }
 @media (prefers-reduced-motion: reduce) { #viewer.is-window .viewer-details { transition: none; } }
+
+/* =====================================================================
+   v2.1 — sites shown INSIDE the HIVE page, like a Google Sites embed:
+   the header and menu stay; the site fills the rest of the screen
+   ===================================================================== */
+.site-page { display: grid; gap: .6rem; margin-top: -.4rem; }
+.site-bar { position: sticky; top: var(--topbar-h, 0px); z-index: 5; display: flex; align-items: center; gap: .6rem; flex-wrap: wrap; padding: .45rem 0; background: var(--paper); }
+.site-bar .btn-back .rot { transform: rotate(90deg); }
+.site-title { flex: 1 1 12rem; min-width: 0; margin: 0; font-size: clamp(1.15rem, 2.2vw, 1.5rem); line-height: 1.2; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.site-tools { display: flex; align-items: center; gap: .4rem; flex-wrap: wrap; }
+.site-tools .ic { width: 18px; height: 18px; }
+.site-hint { font-size: .9rem; color: var(--ink-2); text-decoration: underline; text-underline-offset: 3px; margin-right: .3rem; }
+.site-frame { position: relative; width: 100%; height: calc(100vh - 150px); min-height: 420px; border-radius: 14px; overflow: hidden; background: #fff; border: 2px solid var(--line); box-shadow: var(--shadow); }
+.site-frame iframe, .site-frame video { position: absolute; inset: 0; width: 100%; height: 100%; border: 0; }
+.site-frame.is-video { background: #000; }
+.site-frame video { object-fit: contain; background: #000; }
+.site-frame .frame-loading { position: absolute; inset: 0; display: grid; place-items: center; color: var(--ink-2); }
+.site-frame:fullscreen { border-radius: 0; border: 0; }
+.site-frame.pseudo-full { position: fixed; inset: 0; z-index: 200; height: 100% !important; border-radius: 0; border: 0; }
+.site-audio { display: grid; place-items: center; height: 100%; }
+.site-below { display: grid; gap: .6rem; padding: .2rem 0 1rem; }
+.site-below .viewer-desc { max-width: 70ch; margin: 0; }
+.site-actions { display: flex; flex-wrap: wrap; gap: .5rem; }
+@media (max-width: 700px) {
+  .site-page { margin-left: calc(-1 * clamp(.9rem, 3vw, 2rem)); margin-right: calc(-1 * clamp(.9rem, 3vw, 2rem)); }
+  .site-bar { padding: .4rem .7rem; }
+  .site-tools .btn span, .site-hint { display: none; }
+  .site-title { font-size: 1.05rem; flex-basis: 0; }
+  .site-frame { border-radius: 0; border-left: 0; border-right: 0; box-shadow: none; }
+  .site-below { padding: .2rem .8rem 1rem; }
+}
+/* while a site fills the page, the helper button shrinks to an icon so it covers less */
+body:has(.site-page) .fab > :not(svg):not(.ic) { display: none; }
+body:has(.site-page) .fab { padding: 0; width: 52px; height: 52px; justify-content: center; opacity: .9; }
+
+/* =====================================================================
+   v2.2 — friendlier settings: unsaved-changes guard, undo, show all
+   ===================================================================== */
+.unsaved-bar { flex: 1 1 100%; display: flex; flex-wrap: wrap; align-items: center; gap: .5rem .7rem; padding: .7rem .9rem; border-radius: 12px; background: var(--honey-soft); border: 2px solid var(--honey); animation: paneIn .25s var(--ease-out, ease) both; }
+.unsaved-bar span { flex: 1 1 14rem; }
+.unsaved-bar.shake { animation: shakeX .35s ease; }
+@keyframes shakeX { 20%, 60% { transform: translateX(-6px); } 40%, 80% { transform: translateX(6px); } }
+.modal-foot { flex-wrap: wrap; }
+.undo-bar { position: fixed; left: 50%; bottom: 1.2rem; transform: translateX(-50%); z-index: 400; display: flex; align-items: center; gap: 1rem; padding: .6rem .7rem .6rem 1.1rem; border-radius: 14px; background: var(--ink); color: var(--paper); box-shadow: 0 18px 40px -18px rgba(0, 0, 0, .6); font-weight: 600; max-width: calc(100vw - 2rem); animation: panelIn .3s var(--ease-out, ease) both; }
+.undo-bar.is-leaving { animation: backOut .2s ease both; }
+.admin-showall { display: inline-flex; align-items: center; gap: .45rem; font-size: .92rem; font-weight: 600; cursor: pointer; white-space: nowrap; padding: .3rem .6rem; border-radius: 10px; }
+.admin-showall input { width: 20px; height: 20px; accent-color: var(--honey); }
+@media (max-width: 860px) { .admin-showall span { display: none; } .admin-showall::after { content: "All"; font-size: .85rem; } }
+/* forms: what is needed first, the rest folded; required marks; "teachers will see" line */
+.req { font-style: normal; font-size: .72rem; font-weight: 700; letter-spacing: .03em; text-transform: uppercase; color: var(--ink-3); margin-left: .35rem; }
+details.form-more { margin-top: .4rem; }
+details.form-more > summary small { margin-left: auto; }
+.opens-how { margin: .1rem 0 .2rem; padding: .55rem .8rem; border-radius: 10px; background: var(--surface-2); font-size: .95rem; }
+.help details.tech { margin-top: .3rem; } .help details.tech summary { cursor: pointer; font-weight: 600; }
+.showpw { min-height: 0; font-size: .95rem; }
+.modal-foot .btn-honey[type="submit"] { min-height: 50px; padding-left: 1.4rem; padding-right: 1.4rem; font-size: 1.05rem; }
+@media (max-width: 560px) { .modal-foot { position: sticky; bottom: 0; } .modal-foot .btn-honey[type="submit"] { flex: 1 1 100%; order: 9; } }
+/* while a form is open, messages appear above its buttons instead of covering them */
+body:has(.modal-backdrop) .toast { bottom: 128px; }
+body:has(.modal-backdrop) .undo-bar { bottom: 128px; }
+
+/* =====================================================================
+   v2.3 — "Full page embed" (like Google Sites): the embedded app takes
+   the full width and height of the page area under the menu
+   ===================================================================== */
+body.is-fullpage main { max-width: none; padding: 0; overflow-x: hidden; overflow-x: clip; }
+#view.view-enter > .fp-page { animation: fpIn var(--t-slow, .3s) ease both; }
+@keyframes fpIn { from { opacity: 0; } to { opacity: 1; } }
+body.is-fullpage .footer { display: none; }
+
+.fp-page { display: block; margin: 0 !important; }
+.site-frame.fp-frame { width: 100%; border: 0; border-radius: 0; box-shadow: none; min-height: 0; }
+.fp-tools { position: fixed; left: 12px; bottom: 12px; z-index: 40; display: flex; align-items: center; gap: 2px; max-width: calc(100vw - 96px);
+  padding: 4px; border-radius: 999px; background: color-mix(in srgb, var(--ink, #14213D) 88%, transparent); color: #fff;
+  box-shadow: 0 8px 24px -10px rgba(0,0,0,.5); opacity: .6; transition: opacity var(--t-fast, .15s); }
+.fp-tools:hover, .fp-tools:focus-within { opacity: 1; }
+.fp-btn { display: inline-grid; place-items: center; width: 38px; height: 38px; border-radius: 50%; border: 0; background: transparent; color: inherit; cursor: pointer; text-decoration: none; }
+.fp-btn:hover, .fp-btn:focus-visible { background: rgba(255,255,255,.16); }
+.fp-btn .ic { width: 18px; height: 18px; }
+.fp-btn .rot { transform: rotate(90deg); }
+.fp-btn span { display: none; }
+.fp-name { font-size: .85rem; font-weight: 600; padding: 0 .4rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 14rem; }
+@media (max-width: 700px) { .fp-name { display: none; } .fp-tools { left: 8px; bottom: 8px; } }
+@media print { .fp-tools { display: none; } }
+body:has(.demo-ribbon) .fp-tools { bottom: 44px; }

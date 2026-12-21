@@ -380,7 +380,8 @@
     $("#gate-status").hidden = true;
     $("#gate-form").hidden = false;
     fitLines();
-    if (innerWidth > 700) setTimeout(function () { $("#gate-form").name.focus({ preventScroll: true }); }, 400);
+    // put the cursor in the first box, but never pull it away from a box the visitor is already typing in
+    if (innerWidth > 700) setTimeout(function () { var f = $("#gate-form"); if (!f.contains(document.activeElement) && !f.name.value) f.name.focus({ preventScroll: true }); }, 400);
   }
   function closeGate() {
     var g = $("#gate"); g.classList.add("gate-out");
@@ -516,12 +517,16 @@
     var badge = '<span class="tile-badge">' + icon(s.icon || "folder") + "</span>";
     var head = badge + '<span class="tile-title">' + esc(s.title) + "</span>" + (s.subtitle ? '<span class="tile-sub">' + esc(s.subtitle) + "</span>" : "");
     var edit = state.editing ? editBtns("section", s.id) : "";
-    var cell = '<li class="tile-cell' + spanCls(s) + (kind === "embed" || kind === "video" ? " is-embed" : "") + '" data-id="' + esc(s.id) + '">';
+    var cell = '<li class="tile-cell' + spanCls(s) + ((kind === "embed" || kind === "video") && s.body !== "fullpage" ? " is-embed" : "") + '" data-id="' + esc(s.id) + '">';
     var flag = hidden ? '<span class="mono"> · hidden</span>' : "";
     if (kind === "link") {
-      var ext = isExternal(s.url);
-      return cell + '<a class="' + cls + '"' + style + ' href="' + esc(safeUrl(s.url || "#/")) + '"' + (ext ? ' target="_blank" rel="noopener"' : "") + ">" + head +
-        '<span class="tile-foot"><span class="mono">' + (ext ? "Website" : "Page") + flag + '</span><span class="tile-go">Open ' + icon(ext ? "external" : "down", ext ? "" : "rot") + "</span></span></a>" + edit + "</li>";
+      var inside = tileOpensInside(s), ext = isExternal(s.url) && !inside;
+      return cell + '<a class="' + cls + '"' + style + ' href="' + (inside ? "#/w/" + esc(s.id) : esc(safeUrl(s.url || "#/"))) + '"' + (ext ? ' target="_blank" rel="noopener"' : "") + ">" + head +
+        '<span class="tile-foot"><span class="mono">' + (ext || inside ? "Website" : "Page") + flag + '</span><span class="tile-go">Open ' + icon(ext ? "external" : "down", ext ? "" : "rot") + "</span></span></a>" + edit + "</li>";
+    }
+    if (tileFullPage(s)) {
+      return cell.replace(" is-embed", "") + '<a class="' + cls + '"' + style + ' href="#/w/' + esc(s.id) + '">' + head +
+        '<span class="tile-foot"><span class="mono">' + (kind === "video" ? "Video" : "App") + flag + '</span><span class="tile-go">Open ' + icon("down", "rot") + "</span></span></a>" + edit + "</li>";
     }
     if (kind === "embed" || kind === "video") {
       var r = { title: s.title, url: s.url, type: kind === "video" ? "video" : "embed", aspect: s.body || "", display: "inline", thumbnail: s.bgImage };
@@ -723,14 +728,14 @@
   function findTab(id) { return navItems().filter(function (t) { return !t.builtin && t.id === id; })[0]; }
   function tabHref(t) {
     if (t.builtin) return t.id === "home" ? "#/" : "#/" + t.id;
-    if (t.type === "link") return safeUrl(t.url) || "#/";
+    if (t.type === "link") return t.newTab || Links.framesBlocked(Media.srcFromCode(t.url || "")) ? safeUrl(t.url) || "#/" : "#/t/" + encodeURIComponent(t.id);
     if (t.type === "section") return "#/s/" + encodeURIComponent(t.sectionId || "");
     return "#/t/" + encodeURIComponent(t.id);
   }
   function renderNav() {
     var nav = $(".mainnav"); if (!nav) return;
     nav.innerHTML = navItems().filter(function (t) { return t.visible !== false || state.editing; }).map(function (t) {
-      var ext = !t.builtin && t.type === "link";
+      var ext = !t.builtin && t.type === "link" && tabHref(t).indexOf("#/") !== 0;
       return '<a href="' + esc(tabHref(t)) + '" data-nav="' + esc(t.builtin ? t.id : "t-" + t.id) + '"' + (ext ? ' target="_blank" rel="noopener"' : "") + (t.visible === false ? ' class="nav-hidden" title="Hidden from visitors"' : "") + ">" + icon(t.icon || "file") + esc(t.label) + (ext ? icon("external", "nav-ext") : "") + "</a>";
     }).join("");
     nav.classList.toggle("many", nav.children.length > 5);
@@ -744,9 +749,93 @@
     var hit = navItems().filter(function (x) { return !x.builtin && x.type === "section" && t.some(function (s) { return s.id === x.sectionId; }); })[0];
     return hit ? "t-" + hit.id : "home";
   }
+  /* ---------- Google Sites style: a linked site, embed, game or video shown INSIDE the HIVE page ---------- */
+  function opensAsPage(r) {
+    if (!r || !r.url || r.type === "note" || r.type === "image" || isFlipbook(r)) return false;
+    if (r.display && r.display !== "auto" && r.display !== "page" && r.display !== "fullpage") return false;
+    return !!Media.resolve(r, true, true);
+  }
+  window.Hive.opensAsPage = opensAsPage;
+  /** the page-filling frame: from its top to the bottom of the screen, never tiny */
+  function sizeSiteFrames() {
+    document.body.classList.toggle("is-fullpage", !!$(".fp-page"));
+    var boxes = $$(".site-frame"); if (!boxes.length) return;
+    $$(".site-frame iframe").forEach(function (f) { if (f._lw) return; f._lw = 1; f.addEventListener("load", function () { var l = f.parentNode.querySelector(".frame-loading"); if (l) l.remove(); }); });
+    var bar = $(".topbar"), barH = bar ? bar.getBoundingClientRect().height : 0;
+    document.documentElement.style.setProperty("--topbar-h", Math.round(barH) + "px");
+    boxes.forEach(function (b) {
+      var top = b.getBoundingClientRect().top + (window.scrollY || 0), full = b.classList.contains("fp-frame");
+      b.style.height = (full ? Math.max(300, Math.round(innerHeight - top)) : Math.max(420, Math.round(innerHeight - top - 10))) + "px";
+    });
+  }
+  window.addEventListener("resize", function () { sizeSiteFrames(); });
+  window.addEventListener("orientationchange", function () { setTimeout(sizeSiteFrames, 300); });
+  function siteFrameHTML(r, opts) {
+    opts = opts || {};
+    var md = Media.resolve(r, true, true), openUrl = safeUrl(Media.srcFromCode(r.url || ""));
+    var player;
+    if (md && md.kind === "iframe") player = '<div class="frame-loading">' + icon("hex", "spin") + ' Loading…</div><iframe src="' + esc(safeUrl(md.src)) + '" title="' + esc(r.title) + '" ' + Media.allowFor(md) + ' referrerpolicy="strict-origin-when-cross-origin"></iframe>';
+    else if (md && md.kind === "video") player = '<video controls autoplay playsinline src="' + esc(safeUrl(md.src)) + '"></video>';
+    else if (md && md.kind === "audio") player = '<div class="site-audio"><audio controls autoplay src="' + esc(safeUrl(md.src)) + '"></audio></div>';
+    else player = "";
+    var bar = '<div class="site-bar">' + (opts.back ? '<a class="btn btn-back btn-sm" href="' + opts.back + '">' + icon("down", "rot") + " Back</a>" : "") +
+      '<h1 class="site-title">' + esc(r.title) + "</h1>" +
+      '<div class="site-tools">' + (md && md.page && openUrl ? '<a class="site-hint" data-track="open" href="' + esc(openUrl) + '" target="_blank" rel="noopener">Not showing? Open in a new tab</a>' : "") +
+        (player ? '<button class="btn btn-sm" type="button" data-full title="Full screen">' + icon("expand") + "<span>Full screen</span></button>" : "") +
+        (openUrl ? '<a class="btn btn-sm" data-track="open" href="' + esc(openUrl) + '" target="_blank" rel="noopener" title="Open in a new tab">' + icon("external") + "<span>New tab</span></a>" : "") +
+        (opts.edit || "") + "</div></div>";
+    if (opts.full && player) {
+      // Google Sites "Full page embed": nothing but the app, edge to edge under the menu; a small tool pill floats in a corner
+      return '<div class="site-frame fp-frame' + (md.video || md.kind === "video" ? " is-video" : "") + '">' + player + "</div>" +
+        '<div class="fp-tools" role="toolbar" aria-label="' + esc(r.title) + '">' +
+          (opts.back ? '<a class="fp-btn" href="' + opts.back + '" title="Back" aria-label="Back">' + icon("down", "rot") + "</a>" : "") +
+          '<span class="fp-name">' + esc(r.title) + "</span>" +
+          '<button class="fp-btn" type="button" data-full title="Full screen" aria-label="Full screen">' + icon("expand") + "</button>" +
+          (openUrl ? '<a class="fp-btn" data-track="open" href="' + esc(openUrl) + '" target="_blank" rel="noopener" title="Not showing? Open in a new tab" aria-label="Open in a new tab">' + icon("external") + "</a>" : "") +
+          (opts.edit ? opts.edit.replace(/btn btn-sm btn-ghost/, "fp-btn") : "") + "</div>";
+    }
+    if (!player) return bar + '<div class="viewer-empty">' + icon("link", "big") + "<p>This site does not allow being shown inside another page.</p>" + (openUrl ? '<a class="btn btn-honey btn-xl" data-track="open" href="' + esc(openUrl) + '" target="_blank" rel="noopener">Open ' + esc(r.title) + " " + icon("external") + "</a>" : "") + "</div>";
+    return bar + '<div class="site-frame' + (md.video || md.kind === "video" ? " is-video" : "") + '">' + player + "</div>";
+  }
+  function fullPageHTML(r, opts) { return '<div class="site-page fp-page">' + siteFrameHTML(r, Object.assign({}, opts, { full: true })) + "</div>"; }
+  var pageResFor = null;
+  function viewResPage(id) {
+    var r = findRes(id); if (!r) return '<div class="empty"><h1>Not found</h1><p>This item may have been removed.</p><a class="btn btn-honey" href="#/">Go to Home</a></div>';
+    pageResFor = r.id;
+    var acts = [], openUrl = safeUrl(Media.srcFromCode(r.url || ""));
+    var dl = Links.download(r.url) || MS.download(r.url); if (dl) acts.push('<a class="btn" data-track="download" href="' + esc(safeUrl(dl)) + '" target="_blank" rel="noopener">' + icon("download") + " Download</a>");
+    if (openUrl) acts.push('<button class="btn" type="button" data-copy="' + esc(openUrl) + '">' + icon("copy") + " Copy link</button>");
+    if (navigator.share) acts.push('<button class="btn" type="button" data-share-res="' + esc(r.id) + '">' + icon("share") + " Share</button>");
+    var editBtn = state.editing ? '<button class="btn btn-sm btn-ghost" type="button" data-edit="resource" data-id="' + esc(r.id) + '">' + icon("edit") + "<span>Edit</span></button>" : "";
+    var out = r.display === "fullpage" && Media.resolve(r, true, true) ? fullPageHTML(r, { back: "#/s/" + esc(r.sectionId), edit: editBtn }) : '<div class="site-page">' + siteFrameHTML(r, { back: "#/s/" + esc(r.sectionId), edit: state.editing ? '<button class="btn btn-sm btn-ghost" type="button" data-edit="resource" data-id="' + esc(r.id) + '">' + icon("edit") + "<span>Edit</span></button>" : "" }) +
+      '<div class="site-below"><p class="viewer-meta"><span class="mono">' + esc((TYPES[r.type] || TYPES.link).label) + "</span>" + chipsFor(r) + '<span class="row-path">' + esc(pathOf(r.sectionId)) + "</span>" + (r.author ? "<span>By " + esc(r.author) + "</span>" : "") + "</p>" +
+      (r.description ? '<p class="viewer-desc">' + esc(r.description) + "</p>" : "") + reactBar(r) + (acts.length ? '<div class="site-actions">' + acts.join("") + "</div>" : "") + "</div></div>";
+    if (out.indexOf("fp-page") > 0) pageResFor = r.id;
+    var rec = API.LS.get("hive.recent", []).filter(function (x) { return x !== r.id; }); rec.unshift(r.id); API.LS.set("hive.recent", rec.slice(0, 12));
+    API.beacon("view", { id: r.id, visitor: visitorInfo() });
+    return out;
+  }
+  function tileOpensInside(s) { return s && s.kind === "link" && isExternal(s.url) && s.body !== "newtab" && !Links.framesBlocked(Media.srcFromCode(s.url)); }
+  /** an Interactive or Video tile set to "Full page embed" becomes a tile that opens the app filling the page */
+  function tileFullPage(s) { return s && (s.kind === "embed" || s.kind === "video") && s.body === "fullpage" && !!s.url; }
+  function viewWebTile(id) {
+    var s = state.sec[id];
+    if (!s || !s.url) return '<div class="empty"><h1>Not found</h1><a class="btn btn-honey" href="#/">Go to Home</a></div>';
+    var up = s.parentId ? (String(s.parentId).indexOf("tab:") === 0 ? "#/t/" + esc(s.parentId.slice(4)) : "#/s/" + esc(s.parentId)) : "#/";
+    var ed = state.editing ? '<button class="btn btn-sm btn-ghost" type="button" data-edit="section" data-id="' + esc(s.id) + '">' + icon("edit") + "<span>Edit</span></button>" : "";
+    if (tileFullPage(s)) return fullPageHTML({ id: "tile-" + s.id, title: s.title, url: s.url, type: s.kind === "video" ? "video" : "embed" }, { back: up, edit: ed });
+    if (s.kind === "link" && s.body === "fullpage") return fullPageHTML({ id: "tile-" + s.id, title: s.title, url: s.url, type: "link" }, { back: up, edit: ed });
+    return '<div class="site-page">' + siteFrameHTML({ id: "tile-" + s.id, title: s.title, url: s.url, type: "link" }, { back: up, edit: state.editing ? '<button class="btn btn-sm btn-ghost" type="button" data-edit="section" data-id="' + esc(s.id) + '">' + icon("edit") + "<span>Edit</span></button>" : "" }) + "</div>";
+  }
   function viewTab(id) {
     var t = findTab(id);
     if (!t) return '<div class="empty"><h1>Page not found</h1><p>This tab may have been removed.</p><a class="btn btn-honey" href="#/">Go to Home</a></div>';
+    var tabEd = state.editing ? '<button class="btn btn-sm btn-ghost" type="button" data-edit-tab="' + esc(t.id) + '">' + icon("edit") + "<span>Edit tab</span></button>" : "";
+    if (t.fullPage && t.url && safeUrl(Media.srcFromCode(t.url)) && (t.type === "link" || t.type === "page")) {
+      var fr = { id: "tab-" + t.id, title: t.title || t.label, url: t.url, type: t.type === "link" ? "link" : "embed" };
+      if (Media.resolve(fr, true, true)) return fullPageHTML(fr, { edit: tabEd });
+    }
+    if (t.type === "link") return '<div class="site-page">' + siteFrameHTML({ id: "tab-" + t.id, title: t.title || t.label, url: t.url, type: "link" }, { edit: state.editing ? '<button class="btn btn-sm btn-ghost" type="button" data-edit-tab="' + esc(t.id) + '">' + icon("edit") + "<span>Edit tab</span></button>" : "" }) + "</div>";
     var out = '<header class="sec-hero tab-hero"><span class="tile-badge big">' + icon(t.icon || "file") + "</span><div><h1>" + esc(t.title || t.label) + "</h1>" + (t.subtitle ? "<p>" + esc(t.subtitle) + "</p>" : "") + "</div>" +
       (state.editing ? '<div class="hero-edit"><button type="button" class="btn btn-sm" data-edit-tab="' + esc(t.id) + '">' + icon("edit") + " Edit this tab</button></div>" : "") + "</header>";
     if (t.body) out += '<article class="note-body tab-body">' + paras(t.body) + "</article>";
@@ -1148,7 +1237,8 @@
     }
     if ((m = h.match(/^#\/r\/([^/?]+)/))) {
       var r = findRes(decodeURIComponent(m[1]));
-      if (r) {
+      if (r && opensAsPage(r)) { closeViewer(true); m = null; }
+      else if (r) {
         var key = "s:" + r.sectionId;
         if (state.key !== key) { state.key = key; view.innerHTML = viewSection(r.sectionId); bindView(); }
         openViewer(r);
@@ -1156,7 +1246,7 @@
       }
     }
     closeViewer(true);
-    var newKey = (m = h.match(/^#\/s\/([^/?]+)/)) ? "s:" + decodeURIComponent(m[1]) : (m = h.match(/^#\/about(?:\/(\w+))?/)) ? "about:" + (m[1] || "mission") :
+    var newKey = (m = h.match(/^#\/r\/([^/?]+)/)) ? "res:" + decodeURIComponent(m[1]) : (m = h.match(/^#\/w\/([^/?]+)/)) ? "web:" + decodeURIComponent(m[1]) : (m = h.match(/^#\/s\/([^/?]+)/)) ? "s:" + decodeURIComponent(m[1]) : (m = h.match(/^#\/about(?:\/(\w+))?/)) ? "about:" + (m[1] || "mission") :
       (m = h.match(/^#\/events(?:\/([^/?]+))?/)) ? "events:" + decodeURIComponent(m[1] || "") :
       /^#\/map/.test(h) ? "map:" : (m = h.match(/^#\/t\/([^/?]+)/)) ? "t:" + decodeURIComponent(m[1]) :
       (m = h.match(/^#\/news\/([^/?]+)/)) ? "item:" + decodeURIComponent(m[1]) : (m = h.match(/^#\/news(?:\?tag=(.*))?$/)) ? "news:" + decodeURIComponent(m[1] || "") : "home";
@@ -1167,13 +1257,14 @@
     state.key = newKey;
     var kk = newKey.split(":")[0], arg = newKey.slice(kk.length + 1);
     if (window.HiveMap) window.HiveMap.unmount();
-    view.innerHTML = kk === "home" ? viewHome() : kk === "about" ? viewAbout(arg) : kk === "news" ? viewNews(arg) : kk === "item" ? viewNewsItem(arg) : kk === "events" ? viewEvents(arg) : kk === "map" ? '<div id="map-root"></div>' : kk === "t" ? viewTab(arg) : viewSection(arg);
+    view.innerHTML = kk === "home" ? viewHome() : kk === "about" ? viewAbout(arg) : kk === "news" ? viewNews(arg) : kk === "item" ? viewNewsItem(arg) : kk === "events" ? viewEvents(arg) : kk === "map" ? '<div id="map-root"></div>' : kk === "t" ? viewTab(arg) : kk === "res" ? viewResPage(arg) : kk === "web" ? viewWebTile(arg) : viewSection(arg);
     if (kk === "map" && window.HiveMap) window.HiveMap.mount($("#map-root"), state.data, state.settings, { editing: state.editing, onPick: window.HiveAdmin && window.HiveAdmin.pickOnMap });
     if (kk === "events" && arg && !/^\d{4}-/.test(arg)) setTimeout(function () { eventDialog(arg); }, 50);
-    var navKey = kk === "item" ? "news" : kk === "t" ? "t-" + arg : kk === "s" ? tabForSection(arg) : kk;
+    var navKey = kk === "item" ? "news" : kk === "t" ? "t-" + arg : kk === "s" ? tabForSection(arg) : kk === "res" ? tabForSection((findRes(arg) || {}).sectionId) : kk === "web" ? tabForSection((state.sec[arg] || {}).parentId) || "home" : kk;
     $$(".mainnav a").forEach(function (a) { var on = a.getAttribute("data-nav") === navKey; a.classList.toggle("on", on); a.setAttribute("aria-current", on ? "page" : "false"); });
     pageBg(kk);
     bindView();
+    sizeSiteFrames();
     if (scrollTop) window.scrollTo(0, 0);
     if (moved && !LESS_MOTION) {
       view.classList.remove("view-enter", "dir-fwd", "dir-back", "dir-same");
@@ -1188,6 +1279,8 @@
     var kk = key.split(":")[0], arg = key.slice(kk.length + 1);
     if (kk === "home") return 0;
     if (kk === "s") return 1 + trail(arg).length;
+    if (kk === "res") { var rr = findRes(arg); return 2 + (rr ? trail(rr.sectionId).length : 0); }
+    if (kk === "web") return 2;
     if (kk === "item") return 2;
     return 1;
   }
@@ -1223,7 +1316,9 @@
     var rb = e.target.closest("[data-react]");
     if (rb) { var bar = rb.closest(".react-bar"); $$(".react", bar).forEach(function (b) { b.classList.toggle("on", b === rb); b.disabled = true; }); bar.dataset.reaction = rb.dataset.react; $(".react-q", bar).textContent = "Thank you!"; $(".react-comment", bar).hidden = false; $(".react-comment input", bar).focus(); return; }
     var sk = e.target.closest("[data-skip]"); if (sk) { var b2 = sk.closest(".react-bar"); sendReaction(b2, b2.dataset.reaction, ""); $(".react-comment", b2).hidden = true; $(".react-q", b2).textContent = "Thank you for your feedback!"; return; }
-    var tr = e.target.closest("[data-track]"); if (tr && viewerOpenFor) track(tr.dataset.track, viewerOpenFor);
+    var tr = e.target.closest("[data-track]"); if (tr && (viewerOpenFor || (pageResFor && state.key === "res:" + pageResFor))) track(tr.dataset.track, viewerOpenFor || pageResFor);
+    var shr = e.target.closest("[data-share-res]"); if (shr && navigator.share) { var sr = findRes(shr.getAttribute("data-share-res")); if (sr) navigator.share({ title: sr.title, text: sr.title + " — " + state.settings.siteName, url: location.href }).catch(function () {}); }
+    var cpy = e.target.closest(".site-actions [data-copy]"); if (cpy) copyText(cpy.dataset.copy);
     var et = e.target.closest("[data-edit-tab]"); if (et && window.HiveAdmin) { window.HiveAdmin.editTab(et.getAttribute("data-edit-tab")); return; }
     var od = e.target.closest("[data-open-res]");
     if (od) { var oid = od.getAttribute("data-open-res"), rec0 = API.LS.get("hive.recent", []).filter(function (x) { return x !== oid; }); rec0.unshift(oid); API.LS.set("hive.recent", rec0.slice(0, 12)); API.beacon("view", { id: oid, visitor: visitorInfo() }); track("open", oid); return; }
@@ -1238,6 +1333,7 @@
       return;
     }
     var fb = e.target.closest("[data-full]");
+    if (fb && fb.closest(".site-page")) { var sf = $(".site-frame", fb.closest(".site-page")); if (sf) fullscreen(sf); return; }
     if (fb) { var host = fb.closest(".inline-card, .tile-embed, .frame-wrap, .viewer-panel"); var bx = host && (host.querySelector(".embed-box") || host.querySelector(".frame-wrap")) || host; var cov = bx && bx.querySelector("[data-play]"); if (cov) cov.click(); if (bx) fullscreen(bx); return; }
     var ed = e.target.closest("[data-edit]"); if (ed && window.HiveAdmin) { e.preventDefault(); window.HiveAdmin.edit(ed.dataset.edit, ed.dataset.id); return; }
     var ad = e.target.closest("[data-add]"); if (ad && window.HiveAdmin) { e.preventDefault(); window.HiveAdmin.add(ad.dataset.add, ad.dataset); }

@@ -178,11 +178,23 @@ The welcome form appears only the first time a device opens LRMS-HIVE. After tha
 
 Text size: the **Text size** button offers **Small, Normal, Big and Biggest**; the choice is remembered on that device.
 
-## Links, embeds, games and videos
-- **Websites, embed codes, games and apps open filling the whole window** — like a full-page embed in Google Sites. A slim bar on top has **Back**, **Full screen**, **New tab** and **Details** (description, rating, copy/share/download).
-- **Videos play right on the folder page** (YouTube, Vimeo, Loom, Facebook videos, MP4 links): one tap and it plays. Opened from search, a video fills the window and starts by itself.
-- Sites that refuse to be shown inside another page (Facebook pages, GitHub, plain `http://` sites, Google Docs edit links…) show a big **Open** button instead of a blank box. If a page still looks blank, tap **Not showing? Open it in a new tab** — or run **Test all links** so LRMS-HIVE learns which sites to open in a new tab.
-- Per item you can still choose **Open in a box with details**, **Show on the page**, **Flipbook** or **Open directly in a new tab**. Embeds shown on a page or tab use **Automatic** size (full screen height for sites and games, wide for videos) unless you pick a shape.
+## Links, embeds, games and videos (shown inside LRMS-HIVE, like Google Sites)
+- **A website link, embed code, game or app opens inside LRMS-HIVE** — your header and menu stay on top and the site fills the rest of the screen, like a full-page embed in Google Sites. A slim row above it has **Back**, the title, **Full screen** and **New tab**; the description and rating sit below.
+- This works for resources (*How it opens › Automatic*), **Link tiles** on the Home page (*How it shows* also offers **Full page embed** or a new browser tab) and **website menu tabs**.
+- **Videos play right on the folder page** (YouTube, Vimeo, Loom, Facebook videos, MP4 links): one tap and it plays.
+- Sites that refuse to be shown inside another site (Facebook pages, GitHub, plain `http://` sites…) show a big **Open** button instead. If a page looks blank, use **New tab**, and run **Test all links**.
+- Other choices per item (under *More options › How it opens*): **Full screen**, **Pop-up box**, **Show on the page**, **Flipbook**, **Open directly in a new tab**.
+
+### Full page embed (like Google Sites)
+Choose **Full page embed** and the website or app takes up the **whole width and height of the page** under your menu, with no title bar, edges or footer, just like a Google Sites "Full page embed". A small round tool pill in the bottom-left corner offers Back, Full screen, Open in a new tab and, while editing, Edit.
+
+Where to find it:
+- **Resource** › More options › *How it opens* › **Full page embed**
+- **Link tile** › *How it shows* › **Full page embed**
+- **Interactive / Video tile** › *How it shows* › **Full page embed** (the tile becomes a normal tile that opens the app full page; the other choices still play it right on the tile)
+- **Menu tab** › Website › *How it shows* › **Full page embed**; or a Page tab with a website or app › tick **Full page embed**
+
+Sites that refuse to be shown inside other pages still open in a new tab.
 
 ## Admin settings at a glance
 Open **Admin settings** (lock button › log in). It opens on **Start here**:
@@ -192,6 +204,15 @@ Open **Admin settings** (lock button › log in). It opens on **Start here**:
 - **Find a setting…** (top left) — type a word like *logo*, *password* or *map*.
 - Rarely needed or technical options (AI key, map colours and reach, upload folder, deployment check, Start fresh…) are folded under **More options** at the bottom of each page.
 On phones the Start page is the menu; the **Start** button at the top always brings you back.
+
+**Forms (adding a resource, tile, news, event, school…)**
+- Each form shows only what you need every time — for a resource: **Title, Link (or upload a file), Folder, Description**. Everything else (how it opens, grade, subject, picture, visibility…) is under **More options**, which also tells you which of those options are already set.
+- Under the link, **Teachers will see:** tells you in plain words what happens when a teacher taps it (opens inside LRMS-HIVE, plays on the folder page, opens as a book, or gets an Open button).
+- Forgot something important? The form tells you (e.g. *Paste a link, or upload a file*).
+- Closing a form with unsaved changes asks **Keep editing / Discard changes** — nothing is lost by a stray click.
+- Deleted something by mistake? Tap **Undo** in the bar that appears (resources, news, events, schools, districts, announcements).
+- Prefer to see everything? Tick **Show all options** at the top of Admin settings.
+- Login has **Show password**, plain error messages, and a note on what to do if you forgot your password.
 
 ## Smooth motion
 Pages glide in when you open them — deeper pages from the right, going back from the left — and tiles, rows and cards arrive one after another. Buttons and tiles lift on hover and press in slightly when tapped. Dialogs, the viewer, search and admin settings fade and float in, and close quickly. Pictures fade in as they load, the visitor count counts up, and switching light/dark crossfades. Only opacity and movement are animated, so it stays smooth on older phones. Devices set to **reduce motion** (Accessibility settings) get the same site with no animation.
@@ -221,7 +242,7 @@ Open **Admin › Accounts & safety › Is the site working?** (under More option
 5. Every visible resource has a link, and **Check all links** shows nothing red.
 6. AI (optional): key saved, **Test the AI** answers.
 7. The site opens from `https://…github.io/…` and the **Install** button appears (offline files active after one reload).
-8. The website and backend versions match (both 2.0.x). After every website upload, bump `VERSION` in `sw.js`; after every `Code.gs` change, deploy a **New version**.
+8. The website and backend versions match (both 2.3.x). After every website upload, bump `VERSION` in `sw.js`; after every `Code.gs` change, deploy a **New version**.
 9. Try it on a phone at the biggest text size, and once as a teacher who is not logged in.
 
 When a new version is uploaded, teachers who have the site open see **“A new version of LRMS-HIVE is ready — Refresh”** instead of being interrupted.
@@ -229,6 +250,10 @@ When a new version is uploaded, teachers who have the site open see **“A new v
 ## Updating the website later
 Upload changed files to GitHub. Then open `sw.js` and change `VERSION` (e.g. `hive-v1.0.1`) so installed apps pick up the new files.
 If you change `Code.gs`, use **Deploy › Manage deployments › Edit (pencil) › Version: New version › Deploy** — the URL stays the same.
+
+**Upgrading to v2.3:** upload all the website files and paste the new `Code.gs` (version number only), then deploy a **New version** (Manage deployments › Edit).
+
+**Upgrading to v2.2:** upload all the website files (the `config.js` in this package already holds your Web App link), paste the new `Code.gs`, and deploy a **New version** (Manage deployments › Edit).
 
 **Upgrading to v2.0:** upload the website files (index.html changed too), paste the new `Code.gs`, deploy a **New version**.
 
